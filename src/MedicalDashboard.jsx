@@ -1,5 +1,6 @@
 import { useState } from "react";
 import Papa from "papaparse";
+import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
   LayoutDashboard, TrendingUp, TrendingDown, Package, Users, CreditCard,
@@ -1510,73 +1511,43 @@ function UploadCenterPage({ dark }) {
 
 const processFile = async (file) => {
   if (!file) return;
-
-  try {
-    setSessionUploads((prev) => ({
-      ...prev,
-      [activeKey]: {
-        status: "uploading",
-        progress: 30,
-        fileName: file.name,
-      },
-    }));
-
-    const formData = new FormData();
-    formData.append("csv_file", file);
-
-   const response = await fetch(
-  "https://ecommerce-analytics-dashboard-production-506f.up.railway.app/",
-  {
-    method: "POST",
-    body: formData,
+  if (!file.name.toLowerCase().endsWith('.csv')) {
+    setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'Please export this Tally report as CSV.' } }));
+    return;
   }
-);
-
-    if (!response.ok) {
-      throw new Error("Upload failed");
-    }
-
-    const data = await response.json();
-
-console.log("FULL RESPONSE");
-console.log(data);
-
-console.log("QUALITY");
-console.log(data.quality);
-
-console.log("METADATA");
-console.log(data.metadata);
-    setSessionUploads((prev) => ({
-      ...prev,
-      [activeKey]: {
-        status: "imported",
-        progress: 100,
-        fileName: data.upload.filename,
-        rowCount: data.metadata.row_count,
-        columns: Object.keys(data.preview[0] || {}),
-       quality: {
-    healthScore: data.quality.score,
-    missingValues: data.quality.missing_values,
-    duplicateRows: data.quality.duplicate_rows,
-    totalRecords: data.metadata.row_count,
-    totalColumns: data.metadata.column_count,
-    memoryUsageKb: Math.round(data.metadata.memory_usage / 1024),
-},
-        previewRows: data.preview,
-        dashboardData: data,
-      },
-    }));
-
-  } catch (err) {
-    console.error(err);
-
-    setSessionUploads((prev) => ({
-      ...prev,
-      [activeKey]: {
-        status: "error",
-      },
-    }));
+  if (file.size > 25 * 1024 * 1024) {
+    setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'File exceeds the 25 MB limit.' } }));
+    return;
   }
+  setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'uploading', progress: 20, fileName: file.name } }));
+  Papa.parse(file, {
+    header: true, skipEmptyLines: 'greedy', dynamicTyping: false,
+    complete: ({ data, errors, meta }) => {
+      const rows = data.filter((row) => Object.values(row).some((value) => String(value ?? '').trim() !== ''));
+      if (!meta.fields?.length || !rows.length) {
+        setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'No usable header and data rows found. Export a tabular CSV.' } }));
+        return;
+      }
+      try {
+        const saved = saveLifeCareImport(activeKey, rows, file.name);
+        const columns = Object.keys(rows[0] || {});
+        setSessionUploads((prev) => ({ ...prev, [activeKey]: {
+          status: 'imported', progress: 100, fileName: file.name, rowCount: rows.length, columns,
+          previewRows: saved.rows.slice(0, 8), importedAt: saved.importedAt,
+          dashboardData: getLifeCareSummary(readLifeCareImports()),
+          quality: {
+            healthScore: Math.max(0, 100 - Math.round((errors.length / Math.max(rows.length, 1)) * 100)),
+            missingValues: rows.reduce((sum, row) => sum + Object.values(row).filter((value) => value == null || String(value).trim() === '').length, 0),
+            duplicateRows: rows.length - new Set(rows.map((row) => JSON.stringify(row))).size,
+            totalRecords: rows.length, totalColumns: columns.length, memoryUsageKb: Math.round(file.size / 1024),
+          },
+        } }));
+      } catch (error) {
+        setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: error.message || 'Could not save import in this browser.' } }));
+      }
+    },
+    error: (error) => setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: error.message } })),
+  });
 };
 const importActive = () => setActive({ status: "imported" });
   const resetActive = () => setSessionUploads((prev) => { const next = { ...prev }; delete next[activeKey]; return next; });
