@@ -1,6 +1,6 @@
 # Proposed persistence model — approval required
 
-**Status: proposal only. No tables or migrations have been created.**
+**Status: revised proposal. No tables or migrations have been created.**
 
 TallyPrime remains the accounting source of truth. The BI application stores imported snapshots and workflow metadata; it must not become a parallel accounting ledger.
 
@@ -10,7 +10,7 @@ Life Care's day-to-day system is designed for three user groups:
 
 1. **Business owner — user's father:** sole business owner and final business authority.
 2. **Administrator / analyst / reviewer — Vishal:** system administrator, BI analyst, import reviewer and solution architect.
-3. **Office staff:** handles routine operational work through limited, task-focused screens.
+3. **Office staff:** operational contributors represented by staff profiles; no individual BI login is required.
 
 There is no regular in-house accountant role. External accountants handle tax and accounting work at year-end. They do not need permanent accounts or routine access to the application. The system should provide approved year-end reports/exports for the owner to share with them when required.
 
@@ -21,12 +21,13 @@ There is no regular in-house accountant role. External accountants handle tax an
 | `companies` | Company/workspace boundary | One Life Care company initially; no cross-company access |
 | `users` | Login identities | No public signup; owner-controlled account creation; password hashes only |
 | `memberships` | User-to-company access and role | Company-scoped role assignment; enforce least privilege |
+| `staff_profiles` | Staff directory and contribution attribution | No login credentials; active/inactive status; profile changes audited |
 | `financial_years` | Financial-year boundaries | Explicit start/end dates; never infer from upload timestamp |
 | `imports` | Upload metadata and reconciliation status | Source report, file hash, period, uploader, row count, validation status |
 | `import_rows` | Normalized source rows | Linked to import; immutable after accepted import; source row reference |
 | `audit_events` | Security and business audit trail | Actor, action, entity, timestamp, request ID; avoid logging full sensitive payloads |
-| `tasks` | Owner-approved follow-up work | Assignee, due date, status, source reference |
-| `reminder_drafts` | Draft customer communications | Draft only; approval state; no auto-send by default |
+| `tasks` | Owner-approved follow-up work | Assignee may be a staff profile; due date, status, source reference |
+| `reminder_drafts` | Draft customer communications | Draft only; approval state; no auto-send by default; restricted contact data |
 
 ## Proposed roles and access boundaries
 
@@ -42,18 +43,21 @@ There is no regular in-house accountant role. External accountants handle tax an
 ### 2. Administrator / analyst / reviewer — Vishal
 
 - Full application administration and configuration.
-- Manages staff access and permissions, imports, validation and reconciliation.
+- Manages staff profiles and permissions, imports, validation and reconciliation.
 - Builds and analyses dashboards, reports and business insights.
 - Reviews imported data against TallyPrime and prepares decision-ready summaries.
 - Maintains the technical architecture and security controls.
 - Administrative access does not change the father's status as sole business owner.
 
-### 3. Office staff
+### 3. Office staff — profiles, not BI accounts
 
-- Access only the operational screens and records needed for assigned work.
-- Can perform approved routine tasks, update task status and submit source reports where permitted.
-- Cannot manage users, change permissions, alter system settings, approve their own sensitive actions or access unrestricted analytics/exports.
-- Keep screens simple and focused on the staff member's daily workflow.
+- Each staff member has a profile showing name, designation, responsibilities, assigned work and recorded contributions.
+- Staff profiles do not authenticate or grant access to BI.
+- You or another authorised logged-in user records/attributes tasks and achievements to the relevant profile.
+- Start with manual attribution inside LifeCare BI. This is the simplest, least coupled and easiest-to-test approach.
+- Do not assume automatic integration with the separate Field Work application. A later integration can be considered after its data/API and identity mapping are reviewed.
+- Contribution metrics must be based on recorded work, not invented estimates. Provide correction history for attribution changes.
+- Existing Field Work app logins remain separate and unchanged.
 
 ### External year-end accountant
 
@@ -61,8 +65,6 @@ There is no regular in-house accountant role. External accountants handle tax an
 - Receives only owner-approved year-end reports or exports through a controlled handoff.
 - No direct access to live customer or operational data by default.
 - Any future temporary access would require a separate explicit decision and time limit.
-
-The exact staff permissions and whether each staff member needs an individual login remain to be confirmed before implementation. Avoid shared credentials if individual accountability is required.
 
 ## Owner dashboard experience
 
@@ -76,38 +78,54 @@ The owner's default page should answer, in plain language:
 
 Keep advanced analytics, raw imports, technical settings and detailed reconciliation tools in the administrator workspace rather than the owner's default view. Do not overwhelm the owner with charts that do not support a decision.
 
-## Import lifecycle
+## Customer contact data and reminders
+
+- Store customer phone numbers for legitimate business follow-up reminders.
+- Restrict access to the administrator and explicitly authorised users; mask phone numbers in general dashboard views.
+- Protect phone numbers in transit and at rest; use application-level encryption where supported, with encryption keys stored separately from the database.
+- Do not include phone numbers in logs, analytics exports or routine audit payloads.
+- Keep reminders as drafts; no automatic WhatsApp/SMS sending.
+- Record draft creation, edits, approval and export/action events.
+- Confirm the exact authorised staff workflow before allowing staff to view or use customer contact details.
+
+## Import lifecycle and original CSV retention
 
 1. Authenticated user uploads a report for a selected company and financial year.
 2. API validates file size, MIME/signature, CSV encoding and allowed report type.
 3. API computes a SHA-256 hash and checks for duplicate uploads within the same company/report/period.
-4. Rows are parsed into a staging import; the original file is not retained unless explicitly approved.
+4. Rows are parsed into a staging import held temporarily for validation.
 5. Validation report shows row counts, required columns, debit/credit totals, duplicate rows and mapping warnings.
-6. Vishal, acting as the designated reviewer, compares report totals with TallyPrime and accepts or rejects the import. Owner approval can be required for selected high-impact workflows.
-7. Accepted import becomes the selected source snapshot for analytics; previous accepted imports remain traceable.
+6. Vishal, acting as the designated reviewer, compares report totals with TallyPrime and accepts or rejects the import.
+7. After successful acceptance and verification that normalized records and validation metadata have been committed, delete the original uploaded CSV and temporary copies.
+8. For rejected/invalid uploads, delete temporary raw files after the validation outcome is recorded.
+9. Accepted import becomes the selected source snapshot for analytics; previous accepted imports remain traceable.
 
-No background process should silently replace an accepted import. Staff must not approve their own imports unless that permission is explicitly granted later.
+**Retention decision:** discard the original uploaded Tally CSV after successful acceptance. Keep normalized records, import metadata, SHA-256 hash, validation/reconciliation results, and audit history. TallyPrime remains the source of truth; if reprocessing is required, export the report again from TallyPrime. No background process should silently replace an accepted import.
 
 ## Data protection requirements
 
 - Every business table must carry a company scope directly or through a mandatory parent relation.
 - Enforce company scope in the API query layer, not only in the frontend.
 - Use HTTPS, managed secret storage, encrypted database volumes/backups and least-privilege database credentials.
-- Record audit events for login, upload, review, export, role change and reminder approval.
-- Avoid storing the raw CSV after normalization unless retention is explicitly approved.
+- Record audit events for login, upload, review, export, role change, staff profile changes and reminder approval.
 - Define retention, deletion, backup and restore procedures before importing real data.
 - Do not log passwords, tokens, raw CSV rows, customer contact details or complete reminder bodies.
 - Use synthetic/anonymised data for development and CI.
 - Year-end exports for the external accountant must be explicitly generated/approved and logged.
 
-## Decisions required before migrations
+## Decisions recorded from user direction
 
-1. Approve or change the entity list and revised three-group access model.
-2. Confirm whether each office staff member needs an individual login and the exact routine permissions.
-3. Confirm whether raw Tally files should be discarded after validation or retained for a defined period.
-4. Confirm financial-year and company boundaries.
-5. Confirm whether customer phone/email fields are needed for follow-up drafts, or whether drafts remain name-only until a separate approval.
-6. Confirm which year-end reports/exports the external accountant needs.
-7. Confirm the hosting provider and region before storing live business data.
+1. No individual BI logins for every office staff member; use staff profiles for contribution visibility.
+2. Begin with manual staff contribution attribution inside LifeCare BI. Keep the separate Field Work app login as-is; defer integration.
+3. Store customer phone numbers for follow-up reminders, with restricted access and no automatic sending.
+4. Discard original Tally CSV uploads after successful acceptance; retain normalized data and import/audit metadata.
 
-Only after these decisions are confirmed should SQLAlchemy models, Alembic migrations, upload endpoints and production authentication routes be implemented.
+## Remaining decisions required before migrations and live data
+
+1. Confirm the exact office-staff permissions and who may view customer contact numbers.
+2. Confirm financial-year and company boundaries.
+3. Confirm which year-end reports/exports the external accountant needs.
+4. Confirm the hosting provider and region before storing live business data.
+5. Define backup, restore and retention periods for normalized records and customer contact data.
+
+Only after the remaining decisions are confirmed should SQLAlchemy models, Alembic migrations, upload endpoints and production authentication routes be implemented.
