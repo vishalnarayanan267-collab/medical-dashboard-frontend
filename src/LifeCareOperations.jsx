@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { readLifeCareImports } from './lib/lifecareData.js';
+import { readLifeCareImports, getLifeCareSummary } from './lib/lifecareData.js';
 
 const money = (value) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(Number(value || 0));
 const panel = 'rounded-2xl border border-slate-200 bg-white p-5 shadow-sm';
@@ -105,4 +105,26 @@ export function InventoryPage() {
     </div>
     <div className={panel}><h3 className='mb-3 font-semibold text-slate-900'>Stock item balances</h3>{rows.length ? <div className='overflow-x-auto'><table className='w-full'><thead><tr><th className={th}>Stock item</th><th className={th}>Closing quantity</th><th className={th}>Closing value</th></tr></thead><tbody>{rows.slice(0,200).map((row, i) => <tr key={i} className='border-t border-slate-100'><td className={td}>{row._product || Object.values(row)[0] || '—'}</td><td className={td}>{row._quantity.toLocaleString('en-IN')}</td><td className={td}>{money(row._amount)}</td></tr>)}</tbody></table></div> : <p className='text-sm text-amber-800'>Import a Stock Summary CSV. Low-stock alerts require agreed minimum stock levels or replenishment lead times.</p>}</div>
   </div>;
+}
+
+export function LifeCareOverview() {
+  const { imports } = useImports();
+  const summary = getLifeCareSummary(imports);
+  const sources = [
+    ['Sales Register', imports.sales],
+    ['Stock Summary', imports.inventory],
+    ['Party Ledgers', imports.customers],
+    ['Bills Receivable', imports.payments],
+  ];
+  return <section className='space-y-4 rounded-2xl border border-blue-100 bg-blue-50/60 p-5'>
+    <div className='flex flex-wrap items-start justify-between gap-2'><div><h2 className='text-lg font-semibold text-slate-900'>Life Care — imported business data</h2><p className='text-sm text-slate-600'>Figures below come only from Tally exports imported in this browser.</p></div><span className='rounded-full bg-white px-3 py-1 text-xs font-medium text-blue-700'>TallyPrime source</span></div>
+    <div className='grid gap-3 sm:grid-cols-2 xl:grid-cols-4'>
+      <div className='rounded-xl bg-white p-4'><p className='text-xs text-slate-500'>Sales amount imported</p><p className='mt-1 text-xl font-semibold text-slate-900'>{money(summary.totalSales)}</p><p className='text-xs text-slate-500'>{summary.salesRows} rows</p></div>
+      <div className='rounded-xl bg-white p-4'><p className='text-xs text-slate-500'>Receivables represented</p><p className='mt-1 text-xl font-semibold text-slate-900'>{money(summary.outstanding)}</p><p className='text-xs text-slate-500'>{summary.receivableRows} rows</p></div>
+      <div className='rounded-xl bg-white p-4'><p className='text-xs text-slate-500'>Stock item rows</p><p className='mt-1 text-xl font-semibold text-slate-900'>{summary.inventoryRows.toLocaleString('en-IN')}</p><p className='text-xs text-slate-500'>Stock Summary import</p></div>
+      <div className='rounded-xl bg-white p-4'><p className='text-xs text-slate-500'>Customer / party rows</p><p className='mt-1 text-xl font-semibold text-slate-900'>{summary.customerRows.toLocaleString('en-IN')}</p><p className='text-xs text-slate-500'>Party export import</p></div>
+    </div>
+    <div className='grid gap-2 sm:grid-cols-2 xl:grid-cols-4'>{sources.map(([label, item]) => <div key={label} className='flex items-center justify-between rounded-lg bg-white px-3 py-2 text-xs'><span className='font-medium text-slate-700'>{label}</span><span className={item ? 'text-emerald-700' : 'text-slate-400'}>{item ? 'Imported' : 'Not imported'}</span></div>)}</div>
+    <p className='text-xs text-slate-500'>This is an initial browser-local import phase, not a live Tally sync or shared company database. Reconcile all totals against Tally before decisions.</p>
+  </section>;
 }
