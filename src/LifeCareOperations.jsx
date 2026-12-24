@@ -72,3 +72,37 @@ export function PaymentsPage() {
     </div>
   </div>;
 }
+export function SalesAnalyticsPage() {
+  const { imports } = useImports();
+  const rows = imports.sales?.rows || [];
+  const total = rows.reduce((sum, row) => sum + (row._amount || 0), 0);
+  const products = new Map();
+  rows.forEach((row) => { if (row._product) products.set(row._product, (products.get(row._product) || 0) + (row._amount || 0)); });
+  const topProducts = [...products].sort((a, b) => b[1] - a[1]).slice(0, 12);
+  return <div className='space-y-5'>
+    <div><h2 className='text-xl font-semibold text-slate-900'>Sales intelligence</h2><p className='mt-1 text-sm text-slate-500'>Sales figures derived from the imported Tally Sales Register. Reconcile the total with Tally before business use.</p></div>
+    <div className='grid gap-4 sm:grid-cols-3'>
+      <div className={panel}><p className='text-xs text-slate-500'>Imported sales amount</p><p className='mt-2 text-2xl font-semibold'>{money(total)}</p></div>
+      <div className={panel}><p className='text-xs text-slate-500'>Imported rows</p><p className='mt-2 text-2xl font-semibold'>{rows.length.toLocaleString('en-IN')}</p></div>
+      <div className={panel}><p className='text-xs text-slate-500'>Source file</p><p className='mt-2 break-all text-sm font-semibold'>{imports.sales?.fileName || 'Not imported'}</p></div>
+    </div>
+    <div className={panel}><h3 className='mb-3 font-semibold text-slate-900'>Product revenue ranking</h3>{topProducts.length ? <table className='w-full'><tbody>{topProducts.map(([name, value]) => <tr key={name} className='border-t border-slate-100'><td className={td}>{name}</td><td className={td + ' text-right font-semibold'}>{money(value)}</td></tr>)}</tbody></table> : <p className='text-sm text-slate-500'>Product-level data is not present in the imported file. Export voucher item details from Tally to enable this analysis.</p>}</div>
+    <div className={panel}><h3 className='mb-3 font-semibold text-slate-900'>Imported sales rows</h3>{rows.length ? <div className='overflow-x-auto'><table className='w-full'><thead><tr><th className={th}>Date</th><th className={th}>Customer / Party</th><th className={th}>Product</th><th className={th}>Voucher</th><th className={th}>Amount</th></tr></thead><tbody>{rows.slice(0,100).map((row, i) => <tr key={i} className='border-t border-slate-100'><td className={td}>{row._date || '—'}</td><td className={td}>{row._customer || '—'}</td><td className={td}>{row._product || '—'}</td><td className={td}>{row._voucher || '—'}</td><td className={td}>{money(row._amount)}</td></tr>)}</tbody></table></div> : <p className='text-sm text-amber-800'>Import a Sales Register CSV to populate this page. No demo revenue is presented as actual Life Care data.</p>}</div>
+  </div>;
+}
+
+export function InventoryPage() {
+  const { imports } = useImports();
+  const rows = imports.inventory?.rows || [];
+  const units = rows.reduce((sum, row) => sum + (row._quantity || 0), 0);
+  const value = rows.reduce((sum, row) => sum + (row._amount || 0), 0);
+  return <div className='space-y-5'>
+    <div><h2 className='text-xl font-semibold text-slate-900'>Inventory intelligence</h2><p className='mt-1 text-sm text-slate-500'>Stock quantities and values imported from Tally Stock Summary. Reorder thresholds are not guessed.</p></div>
+    <div className='grid gap-4 sm:grid-cols-3'>
+      <div className={panel}><p className='text-xs text-slate-500'>Stock item rows</p><p className='mt-2 text-2xl font-semibold'>{rows.length.toLocaleString('en-IN')}</p></div>
+      <div className={panel}><p className='text-xs text-slate-500'>Quantity represented</p><p className='mt-2 text-2xl font-semibold'>{units.toLocaleString('en-IN')}</p></div>
+      <div className={panel}><p className='text-xs text-slate-500'>Stock value represented</p><p className='mt-2 text-2xl font-semibold'>{money(value)}</p></div>
+    </div>
+    <div className={panel}><h3 className='mb-3 font-semibold text-slate-900'>Stock item balances</h3>{rows.length ? <div className='overflow-x-auto'><table className='w-full'><thead><tr><th className={th}>Stock item</th><th className={th}>Closing quantity</th><th className={th}>Closing value</th></tr></thead><tbody>{rows.slice(0,200).map((row, i) => <tr key={i} className='border-t border-slate-100'><td className={td}>{row._product || Object.values(row)[0] || '—'}</td><td className={td}>{row._quantity.toLocaleString('en-IN')}</td><td className={td}>{money(row._amount)}</td></tr>)}</tbody></table></div> : <p className='text-sm text-amber-800'>Import a Stock Summary CSV. Low-stock alerts require agreed minimum stock levels or replenishment lead times.</p>}</div>
+  </div>;
+}
