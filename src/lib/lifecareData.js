@@ -37,6 +37,25 @@ function findValue(row, aliases) {
   }
   return "";
 }
+function findNonZeroAmount(row, aliases) {
+  let fallback = "";
+  for (const alias of aliases) {
+    const entry = Object.entries(row).find(([header]) => normalizeHeader(header) === alias);
+    if (entry) {
+      if (fallback === "") fallback = entry[1];
+      if (parseAmount(entry[1]) !== 0) return entry[1];
+    }
+  }
+  for (const alias of aliases) {
+    const entry = Object.entries(row).find(([header]) => normalizeHeader(header).includes(alias));
+    if (entry) {
+      if (fallback === "") fallback = entry[1];
+      if (parseAmount(entry[1]) !== 0) return entry[1];
+    }
+  }
+  return fallback;
+}
+
 export function normalizeTallyRows(dataset, rows) {
   return rows.map((source) => ({
     ...source,
@@ -46,9 +65,9 @@ export function normalizeTallyRows(dataset, rows) {
     _voucher: String(findValue(source, ["voucher_no", "voucher_number", "vch_no", "reference"]) ?? ""),
     _quantity: parseAmount(findValue(source, ["quantity", "qty", "closing_balance_qty"])),
     _rate: parseAmount(findValue(source, ["rate", "price"])),
-    _amount: parseAmount(findValue(source,
+    _amount: parseAmount(findNonZeroAmount(source,
       dataset === "sales"
-        ? ["credit_amount", "sales_amount", "amount", "credit", "sales", "debit_amount", "debit", "value"]
+        ? ["amount", "sales_amount", "credit_amount", "debit_amount", "credit", "debit", "sales", "value"]
         : dataset === "inventory"
           ? ["closing_balance_value", "closing_value", "value", "amount"]
           : ["amount", "balance", "outstanding", "value"]
