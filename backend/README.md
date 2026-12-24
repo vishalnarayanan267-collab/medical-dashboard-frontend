@@ -15,12 +15,11 @@ This service is an initial secure-backend scaffold for the Life Care BI frontend
 
 ## Local setup
 
-1. Copy `.env.example` to `.env`.
-2. Set a unique PostgreSQL password and a cryptographically random JWT secret of at least 32 bytes. Do not commit `.env`.
-3. Export the same PostgreSQL password to your shell as `POSTGRES_PASSWORD`.
-4. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin(s).
-5. Run `docker compose -f docker-compose.backend.yml up --build`.
-6. Check `GET /api/v1/health` and `GET /api/v1/ready`.
+1. Copy the repository-root `.env.example` to `.env`.
+2. Generate two different URL-safe secrets with `openssl rand -hex 32`: one for `POSTGRES_PASSWORD`, one for `JWT_SECRET_KEY`.
+3. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin(s), not a wildcard.
+4. Run `docker compose -f docker-compose.backend.yml up --build`.
+5. Check `GET /api/v1/health` and `GET /api/v1/ready`.
 
 For local tests:
 
