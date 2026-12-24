@@ -79,3 +79,67 @@ Backend Analysis
 Structured Results
     ↓
 Interactive Dashboard
+
+# Life Care BI — TallyPrime integration
+
+Life Care BI is a business-intelligence and workflow-assistance layer for Life Care Medical Agency. **TallyPrime remains the accounting and transaction source of truth.** This application must not recreate accounting, GST filing, or voucher posting.
+
+## Current integration boundary
+
+The first integration phase imports user-exported TallyPrime CSV files in the browser. Imported rows are kept in the browser's local storage for the current browser profile. They are not yet persisted to a shared database, synchronized across devices, or fetched automatically from Tally.
+
+The mapping helpers live in `src/lib/lifecareData.js`. They normalize common Tally column labels for:
+- Sales Register
+- Stock Summary
+- Party / customer ledger exports
+- Bills Receivable
+
+Tally report layouts vary by configuration and export options. Review the actual exported headers and the normalized preview before relying on calculated figures. Amount fields may be debit/credit oriented; verify sign and total semantics for each export.
+
+## Suggested TallyPrime export workflow
+
+1. In TallyPrime, select the correct Life Care company and financial period.
+2. Open the required report (Sales Register, Stock Summary, Bills Receivable, or the relevant party ledger).
+3. Set the report period and any filters.
+4. Use **Export** and choose CSV or Excel. For initial CSV import use CSV; convert Excel exports to CSV only after confirming headers and totals.
+5. Import one report at a time from Upload Center.
+6. Compare imported totals with the same Tally report before treating the dashboard as authoritative.
+
+Use a small, non-sensitive sample for development. Do not commit Tally exports, company backups, customer personal data, credentials, or real financial records to GitHub.
+
+## Phased roadmap
+
+### Phase 1 — safe export/import
+- Per-report import and validation
+- Header mapping and preview
+- Browser-local imports with clear source / timestamp labels
+- Reconciliation of dashboard totals to Tally reports
+
+### Phase 2 — business intelligence
+- Sales trends, product / brand rankings, customer concentration and recency
+- Inventory stock health and reorder analysis (using actual stock, sales velocity and supplier lead times)
+- Receivables ageing and customer collection follow-up
+- Purchase and supplier analysis where reliable exports are available
+
+### Phase 3 — workflow assistance
+- Review queue for follow-ups and reminders
+- Draft WhatsApp / email messages for owner approval
+- Scheduled reports and alerts only after secure backend persistence and user consent
+- Audit log for changes and acknowledgement; never auto-post accounting vouchers
+
+### Phase 4 — secure shared deployment
+- Authenticated backend and role-based access
+- PostgreSQL persistence, encrypted secrets and backups
+- Upload size/type validation, malware-safe file handling and audit trails
+- Company / financial-year scoping and import deduplication
+- Explicit retention and deletion policy
+- Optional automated Tally integration only after validating the licensed TallyPrime interface and the deployment network model
+
+## Important limitations
+
+- Browser-local imports are not a production multi-user system and can be lost when browser data is cleared.
+- This project does not currently establish a direct live Tally connection.
+- Do not infer profit from sales alone. Reliable purchase cost, returns, discounts, taxes and opening/closing stock are required.
+- Do not treat an outstanding report total as an invoice total without checking the report's bill-wise semantics.
+- Forecasts and reorder suggestions require sufficient historical data and business-approved lead-time / safety-stock rules.
+- Never fabricate metrics when source datasets are missing. Show “Not imported” instead.
