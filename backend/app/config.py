@@ -1,5 +1,5 @@
 from functools import lru_cache
-from pydantic import Field, field_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -27,6 +27,17 @@ class Settings(BaseSettings):
         if "*" in value:
             raise ValueError("Wildcard CORS origins are not allowed.")
         return value
+
+    @model_validator(mode="after")
+    def validate_production_settings(self):
+        if self.app_env.lower() == "production":
+            if not self.database_url:
+                raise ValueError("DATABASE_URL is required in production.")
+            if not self.jwt_secret_key or len(self.jwt_secret_key.encode("utf-8")) < 32:
+                raise ValueError("JWT_SECRET_KEY must contain at least 32 bytes in production.")
+            if not self.cors_allowed_origins or any(not origin.startswith("https://") for origin in self.cors_allowed_origins):
+                raise ValueError("Production CORS origins must be explicit HTTPS origins.")
+        return self
 
 
 @lru_cache
