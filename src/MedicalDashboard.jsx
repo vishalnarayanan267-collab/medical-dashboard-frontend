@@ -1,6 +1,7 @@
 import { useState } from "react";
 import Papa from "papaparse";
 import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
+import { CustomersPage, PaymentsPage } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
   LayoutDashboard, TrendingUp, TrendingDown, Package, Users, CreditCard,
@@ -170,10 +171,10 @@ const EXEC_KPIS = {
 
 // TODO(API): GET /api/uploads/ — most recent import status per dataset
 const UPLOAD_DATASETS = [
-  { key: "sales", label: "Sales", description: "Order-level sales transactions", icon: TrendingUp, lastUpload: "Jul 28, 2026", rows: 1284, status: "synced" },
-  { key: "inventory", label: "Inventory", description: "Stock levels & warehouse counts", icon: Boxes, lastUpload: "Jul 26, 2026", rows: 412, status: "synced" },
-  { key: "customers", label: "Customers", description: "Accounts, hospitals & clinics", icon: Users, lastUpload: "Jul 20, 2026", rows: 342, status: "stale" },
-  { key: "payments", label: "Payments", description: "Invoices & collections", icon: CreditCard, lastUpload: null, rows: 0, status: "missing" },
+  { key: "sales", label: "Sales Register", description: "Tally sales vouchers and invoice lines", icon: TrendingUp, lastUpload: null, rows: 0, status: "missing" },
+  { key: "inventory", label: "Stock Summary", description: "Tally stock item balances", icon: Boxes, lastUpload: null, rows: 0, status: "missing" },
+  { key: "customers", label: "Party Ledgers", description: "Tally customer / party records", icon: Users, lastUpload: null, rows: 0, status: "missing" },
+  { key: "payments", label: "Bills Receivable", description: "Tally customer outstanding bills", icon: CreditCard, lastUpload: null, rows: 0, status: "missing" },
 ];
 
 // TODO(API): GET /api/data-quality/?dataset=<key> — df.info()-style summary,
@@ -1499,7 +1500,14 @@ function UploadCenterPage({ dark }) {
   const [activeKey, setActiveKey] = useState("sales");
   const [dragOver, setDragOver] = useState(false);
   // Keyed by dataset — mirrors one row per dataset in a future `uploads` table.
-  const [sessionUploads, setSessionUploads] = useState({});
+  const [sessionUploads, setSessionUploads] = useState(() => {
+    const saved = readLifeCareImports();
+    return Object.fromEntries(Object.entries(saved).map(([key, item]) => [key, {
+      status: "imported", progress: 100, fileName: item.fileName, rowCount: item.rowCount,
+      importedAt: item.importedAt, columns: Object.keys(item.rows?.[0] || {}),
+      previewRows: (item.rows || []).slice(0, 8),
+    }]));
+  });
   const cardBg = dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200";
   const textMain = dark ? "text-white" : "text-slate-800";
   const textSub = dark ? "text-slate-400" : "text-slate-500";
@@ -1804,6 +1812,8 @@ export default function App() {
     if (section === "inventory") return <InventoryPage dark={dark} />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;
     if (section === "ai") return <AIAssistantPage dark={dark} />;
+    if (section === "customers") return <CustomersPage />;
+    if (section === "payments") return <PaymentsPage />;
     const r = ROADMAP[section];
     if (r) return <ComingSoon icon={r.icon} title={r.title} description={r.description} bullets={r.bullets} dark={dark} />;
     return null;
