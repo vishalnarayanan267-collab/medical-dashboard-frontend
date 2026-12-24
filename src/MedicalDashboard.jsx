@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Papa from "papaparse";
 import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
-import { CustomersPage, PaymentsPage } from "./LifeCareOperations.jsx";
+import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
   LayoutDashboard, TrendingUp, TrendingDown, Package, Users, CreditCard,
@@ -1565,7 +1565,7 @@ const importActive = () => setActive({ status: "imported" });
     <div className="space-y-6">
       <div>
         <h2 className={`text-lg font-semibold ${textMain}`}>Upload Center</h2>
-        <p className={`text-sm mt-1 ${textSub}`}>Import CSV exports for each dataset — the Django + Pandas backend processes every file and returns quality metrics automatically.</p>
+        <p className={`text-sm mt-1 ${textSub}`}>Import TallyPrime CSV exports. Files are processed in this browser and stored in this browser profile; no live Tally connection is active.</p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1621,7 +1621,7 @@ const importActive = () => setActive({ status: "imported" });
 
         {activeUpload.status === "error" && (
           <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-sm text-red-700">
-            <AlertTriangle className="h-4 w-4" /> That file couldn't be read — please upload a valid .csv file.
+            <AlertTriangle className="h-4 w-4" /> {activeUpload.error || "That file couldn't be read — please upload a valid .csv file."}
           </div>
         )}
 
@@ -1808,8 +1808,8 @@ export default function App() {
   const renderSection = () => {
     if (section === "home") return <HomePage dark={dark} setSection={setSection} />;
     if (section === "upload") return <UploadCenterPage dark={dark} />;
-    if (section === "analytics") return <AnalyticsPage dark={dark} />;
-    if (section === "inventory") return <InventoryPage dark={dark} />;
+    if (section === "analytics") return <SalesAnalyticsPage />;
+    if (section === "inventory") return <TallyInventoryPage />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;
     if (section === "ai") return <AIAssistantPage dark={dark} />;
     if (section === "customers") return <CustomersPage />;
