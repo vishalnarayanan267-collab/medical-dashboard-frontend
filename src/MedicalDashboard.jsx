@@ -1493,7 +1493,7 @@ function InventoryPage({ dark }) {
 }
 
 const uploadStatusStyle = {
-  synced: { label: "Synced", chip: "bg-green-50 text-green-700 border-green-200" },
+  synced: { label: "Imported locally", chip: "bg-green-50 text-green-700 border-green-200" },
   stale: { label: "Needs refresh", chip: "bg-amber-50 text-amber-700 border-amber-200" },
   missing: { label: "Not uploaded", chip: "bg-slate-100 text-slate-500 border-slate-200" },
 };
@@ -1561,7 +1561,7 @@ const processFile = async (file) => {
 };
 const importActive = () => setActive({ status: "imported" });
   const resetActive = () => setSessionUploads((prev) => { const next = { ...prev }; delete next[activeKey]; return next; });
-  const displayedQuality = activeUpload.quality || DATA_QUALITY_FALLBACK[activeKey];
+  const displayedQuality = activeUpload.quality || { healthScore: null, missingValues: null, duplicateRows: null, totalRecords: 0, totalColumns: 0, memoryUsageKb: 0 };
 
   return (
     <div className="space-y-6">
@@ -1646,7 +1646,7 @@ const importActive = () => setActive({ status: "imported" });
               <div className="h-full bg-blue-600 transition-all duration-200" style={{ width: `${activeUpload.progress || 0}%` }} />
             </div>
 
-            {activeUpload.status === "ready" && (
+            {activeUpload.status === "imported" && activeUpload.previewRows?.length && (
               <>
                 <div className="overflow-x-auto mt-5 rounded-xl border border-slate-200">
                   <table className="w-full text-xs">
@@ -1666,7 +1666,7 @@ const importActive = () => setActive({ status: "imported" });
                 </div>
                 <div className="flex items-center gap-3 mt-5">
                   <button onClick={importActive} className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors">
-                    <CheckCircle2 className="h-4 w-4" /> Import {activeUpload.rowCount.toLocaleString("en-US")} rows
+                    <CheckCircle2 className="h-4 w-4" /> Imported {activeUpload.rowCount.toLocaleString("en-US")} rows locally
                   </button>
                   <button onClick={resetActive} className={`text-sm font-medium ${textSub}`}>Cancel</button>
                 </div>
@@ -1674,7 +1674,7 @@ const importActive = () => setActive({ status: "imported" });
             )}
             {activeUpload.status === "imported" && (
               <div className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 flex items-center gap-2 text-sm text-green-700">
-                <CheckCircle2 className="h-4 w-4" /> Import complete — your data is now reflected across the dashboards.
+                <CheckCircle2 className="h-4 w-4" /> Import complete — available in this browser profile. Verify the totals against Tally before using them.
               </div>
             )}
           </div>
