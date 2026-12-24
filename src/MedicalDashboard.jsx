@@ -1,5 +1,7 @@
 import { useState } from "react";
 import Papa from "papaparse";
+import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
+import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
   LayoutDashboard, TrendingUp, TrendingDown, Package, Users, CreditCard,
@@ -169,10 +171,10 @@ const EXEC_KPIS = {
 
 // TODO(API): GET /api/uploads/ — most recent import status per dataset
 const UPLOAD_DATASETS = [
-  { key: "sales", label: "Sales", description: "Order-level sales transactions", icon: TrendingUp, lastUpload: "Jul 28, 2026", rows: 1284, status: "synced" },
-  { key: "inventory", label: "Inventory", description: "Stock levels & warehouse counts", icon: Boxes, lastUpload: "Jul 26, 2026", rows: 412, status: "synced" },
-  { key: "customers", label: "Customers", description: "Accounts, hospitals & clinics", icon: Users, lastUpload: "Jul 20, 2026", rows: 342, status: "stale" },
-  { key: "payments", label: "Payments", description: "Invoices & collections", icon: CreditCard, lastUpload: null, rows: 0, status: "missing" },
+  { key: "sales", label: "Sales Register", description: "Tally sales vouchers and invoice lines", icon: TrendingUp, lastUpload: null, rows: 0, status: "missing" },
+  { key: "inventory", label: "Stock Summary", description: "Tally stock item balances", icon: Boxes, lastUpload: null, rows: 0, status: "missing" },
+  { key: "customers", label: "Party Ledgers", description: "Tally customer / party records", icon: Users, lastUpload: null, rows: 0, status: "missing" },
+  { key: "payments", label: "Bills Receivable", description: "Tally customer outstanding bills", icon: CreditCard, lastUpload: null, rows: 0, status: "missing" },
 ];
 
 // TODO(API): GET /api/data-quality/?dataset=<key> — df.info()-style summary,
@@ -1090,7 +1092,9 @@ function HomePage({ dark, setSection }) {
 
   return (
     <div className="space-y-6">
-      {/* Executive KPIs — answers "how healthy is the business today?" */}
+      <LifeCareOverview />
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">The legacy charts and KPI cards below are demonstration data. Use the Life Care imported-data panel above and the Tally-backed Sales, Inventory, Customers and Payments pages for imported figures.</div>
+      {/* Executive KPIs — legacy demonstration data, not live company figures */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {PRIMARY_KPIS.map((k) => <KpiCard key={k.label} item={k} dark={dark} />)}
       </div>
@@ -1489,7 +1493,7 @@ function InventoryPage({ dark }) {
 }
 
 const uploadStatusStyle = {
-  synced: { label: "Synced", chip: "bg-green-50 text-green-700 border-green-200" },
+  synced: { label: "Imported locally", chip: "bg-green-50 text-green-700 border-green-200" },
   stale: { label: "Needs refresh", chip: "bg-amber-50 text-amber-700 border-amber-200" },
   missing: { label: "Not uploaded", chip: "bg-slate-100 text-slate-500 border-slate-200" },
 };
@@ -1498,7 +1502,14 @@ function UploadCenterPage({ dark }) {
   const [activeKey, setActiveKey] = useState("sales");
   const [dragOver, setDragOver] = useState(false);
   // Keyed by dataset — mirrors one row per dataset in a future `uploads` table.
-  const [sessionUploads, setSessionUploads] = useState({});
+  const [sessionUploads, setSessionUploads] = useState(() => {
+    const saved = readLifeCareImports();
+    return Object.fromEntries(Object.entries(saved).map(([key, item]) => [key, {
+      status: "imported", progress: 100, fileName: item.fileName, rowCount: item.rowCount,
+      importedAt: item.importedAt, columns: Object.keys(item.rows?.[0] || {}),
+      previewRows: (item.rows || []).slice(0, 8),
+    }]));
+  });
   const cardBg = dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200";
   const textMain = dark ? "text-white" : "text-slate-800";
   const textSub = dark ? "text-slate-400" : "text-slate-500";
@@ -1510,83 +1521,53 @@ function UploadCenterPage({ dark }) {
 
 const processFile = async (file) => {
   if (!file) return;
-
-  try {
-    setSessionUploads((prev) => ({
-      ...prev,
-      [activeKey]: {
-        status: "uploading",
-        progress: 30,
-        fileName: file.name,
-      },
-    }));
-
-    const formData = new FormData();
-    formData.append("csv_file", file);
-
-   const response = await fetch(
-  "https://ecommerce-analytics-dashboard-production-506f.up.railway.app/",
-  {
-    method: "POST",
-    body: formData,
+  if (!file.name.toLowerCase().endsWith('.csv')) {
+    setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'Please export this Tally report as CSV.' } }));
+    return;
   }
-);
-
-    if (!response.ok) {
-      throw new Error("Upload failed");
-    }
-
-    const data = await response.json();
-
-console.log("FULL RESPONSE");
-console.log(data);
-
-console.log("QUALITY");
-console.log(data.quality);
-
-console.log("METADATA");
-console.log(data.metadata);
-    setSessionUploads((prev) => ({
-      ...prev,
-      [activeKey]: {
-        status: "imported",
-        progress: 100,
-        fileName: data.upload.filename,
-        rowCount: data.metadata.row_count,
-        columns: Object.keys(data.preview[0] || {}),
-       quality: {
-    healthScore: data.quality.score,
-    missingValues: data.quality.missing_values,
-    duplicateRows: data.quality.duplicate_rows,
-    totalRecords: data.metadata.row_count,
-    totalColumns: data.metadata.column_count,
-    memoryUsageKb: Math.round(data.metadata.memory_usage / 1024),
-},
-        previewRows: data.preview,
-        dashboardData: data,
-      },
-    }));
-
-  } catch (err) {
-    console.error(err);
-
-    setSessionUploads((prev) => ({
-      ...prev,
-      [activeKey]: {
-        status: "error",
-      },
-    }));
+  if (file.size > 25 * 1024 * 1024) {
+    setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'File exceeds the 25 MB limit.' } }));
+    return;
   }
+  setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'uploading', progress: 20, fileName: file.name } }));
+  Papa.parse(file, {
+    header: true, skipEmptyLines: 'greedy', dynamicTyping: false,
+    complete: ({ data, errors, meta }) => {
+      const rows = data.filter((row) => Object.values(row).some((value) => String(value ?? '').trim() !== ''));
+      if (!meta.fields?.length || !rows.length) {
+        setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'No usable header and data rows found. Export a tabular CSV.' } }));
+        return;
+      }
+      try {
+        const saved = saveLifeCareImport(activeKey, rows, file.name);
+        const columns = Object.keys(rows[0] || {});
+        setSessionUploads((prev) => ({ ...prev, [activeKey]: {
+          status: 'imported', progress: 100, fileName: file.name, rowCount: rows.length, columns,
+          previewRows: saved.rows.slice(0, 8), importedAt: saved.importedAt,
+          dashboardData: getLifeCareSummary(readLifeCareImports()),
+          quality: {
+            healthScore: Math.max(0, 100 - Math.round((errors.length / Math.max(rows.length, 1)) * 100)),
+            missingValues: rows.reduce((sum, row) => sum + Object.values(row).filter((value) => value == null || String(value).trim() === '').length, 0),
+            duplicateRows: rows.length - new Set(rows.map((row) => JSON.stringify(row))).size,
+            totalRecords: rows.length, totalColumns: columns.length, memoryUsageKb: Math.round(file.size / 1024),
+          },
+        } }));
+      } catch (error) {
+        setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: error.message || 'Could not save import in this browser.' } }));
+      }
+    },
+    error: (error) => setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: error.message } })),
+  });
 };
 const importActive = () => setActive({ status: "imported" });
   const resetActive = () => setSessionUploads((prev) => { const next = { ...prev }; delete next[activeKey]; return next; });
-  const displayedQuality = activeUpload.quality || DATA_QUALITY_FALLBACK[activeKey];
+  const displayedQuality = activeUpload.quality || { healthScore: null, missingValues: null, duplicateRows: null, totalRecords: 0, totalColumns: 0, memoryUsageKb: 0 };
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className={`text-lg font-semibold ${textMain}`}>Upload Center</h2>
-        <p className={`text-sm mt-1 ${textSub}`}>Import CSV exports for each dataset — the Django + Pandas backend processes every file and returns quality metrics automatically.</p>
+        <p className={`text-sm mt-1 ${textSub}`}>Import TallyPrime CSV exports. Files are processed in this browser and stored in this browser profile; no live Tally connection is active.</p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -1642,7 +1623,7 @@ const importActive = () => setActive({ status: "imported" });
 
         {activeUpload.status === "error" && (
           <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-sm text-red-700">
-            <AlertTriangle className="h-4 w-4" /> That file couldn't be read — please upload a valid .csv file.
+            <AlertTriangle className="h-4 w-4" /> {activeUpload.error || "That file couldn't be read — please upload a valid .csv file."}
           </div>
         )}
 
@@ -1665,7 +1646,7 @@ const importActive = () => setActive({ status: "imported" });
               <div className="h-full bg-blue-600 transition-all duration-200" style={{ width: `${activeUpload.progress || 0}%` }} />
             </div>
 
-            {activeUpload.status === "ready" && (
+            {activeUpload.status === "imported" && activeUpload.previewRows?.length && (
               <>
                 <div className="overflow-x-auto mt-5 rounded-xl border border-slate-200">
                   <table className="w-full text-xs">
@@ -1685,7 +1666,7 @@ const importActive = () => setActive({ status: "imported" });
                 </div>
                 <div className="flex items-center gap-3 mt-5">
                   <button onClick={importActive} className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors">
-                    <CheckCircle2 className="h-4 w-4" /> Import {activeUpload.rowCount.toLocaleString("en-US")} rows
+                    <CheckCircle2 className="h-4 w-4" /> Imported {activeUpload.rowCount.toLocaleString("en-US")} rows locally
                   </button>
                   <button onClick={resetActive} className={`text-sm font-medium ${textSub}`}>Cancel</button>
                 </div>
@@ -1693,7 +1674,7 @@ const importActive = () => setActive({ status: "imported" });
             )}
             {activeUpload.status === "imported" && (
               <div className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 flex items-center gap-2 text-sm text-green-700">
-                <CheckCircle2 className="h-4 w-4" /> Import complete — your data is now reflected across the dashboards.
+                <CheckCircle2 className="h-4 w-4" /> Import complete — available in this browser profile. Verify the totals against Tally before using them.
               </div>
             )}
           </div>
@@ -1829,10 +1810,12 @@ export default function App() {
   const renderSection = () => {
     if (section === "home") return <HomePage dark={dark} setSection={setSection} />;
     if (section === "upload") return <UploadCenterPage dark={dark} />;
-    if (section === "analytics") return <AnalyticsPage dark={dark} />;
-    if (section === "inventory") return <InventoryPage dark={dark} />;
+    if (section === "analytics") return <SalesAnalyticsPage />;
+    if (section === "inventory") return <TallyInventoryPage />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;
     if (section === "ai") return <AIAssistantPage dark={dark} />;
+    if (section === "customers") return <CustomersPage />;
+    if (section === "payments") return <PaymentsPage />;
     const r = ROADMAP[section];
     if (r) return <ComingSoon icon={r.icon} title={r.title} description={r.description} bullets={r.bullets} dark={dark} />;
     return null;
