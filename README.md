@@ -143,3 +143,24 @@ Use a small, non-sensitive sample for development. Do not commit Tally exports, 
 - Do not treat an outstanding report total as an invoice total without checking the report's bill-wise semantics.
 - Forecasts and reorder suggestions require sufficient historical data and business-approved lead-time / safety-stock rules.
 - Never fabricate metrics when source datasets are missing. Show “Not imported” instead.
+
+
+## Current implementation status
+
+The feature branch now includes:
+- Browser-local CSV import for the four Tally report categories above.
+- Sales analytics and inventory tables driven by imported rows.
+- Customer purchase ranking based on sales party names.
+- Receivables grouped by party with a copy-only reminder draft action.
+- A home-page snapshot showing which Tally datasets have been imported.
+- A CI workflow that runs lint and production build on pull requests.
+
+The upload path parses CSV in the browser with Papa Parse. It does not send financial records to the earlier generic CSV API. Imports are persisted to localStorage in the same browser profile. This is suitable only for controlled prototyping with anonymised/sample exports; it is not approved for production financial or personal data.
+
+## Current data interpretation caveats
+
+- Tally exports can place voucher values in debit or credit columns depending on report and view. The mapper checks non-zero candidate amount columns, but each company's exact export must be reconciled against Tally before relying on totals.
+- Sales Register summary and voucher-level exports may have different shapes. Product-level analysis requires item-level voucher exports; a party-level summary cannot produce product rankings.
+- Receivables amounts must be checked against bill-wise outstanding reports and ageing; do not infer overdue status from a plain balance.
+- Stock reorder alerts require owner-approved reorder points, supplier lead times and/or historical consumption. The dashboard intentionally does not invent them.
+- The existing forecast chart and legacy home charts are demo-only until validated history and models are connected.
