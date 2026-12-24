@@ -27,13 +27,16 @@ export function parseAmount(value) {
 }
 
 function findValue(row, aliases) {
-  const entry = Object.entries(row).find(([header]) => {
-    const normalized = normalizeHeader(header);
-    return aliases.some((alias) => normalized === alias || normalized.includes(alias));
-  });
-  return entry ? entry[1] : "";
+  for (const alias of aliases) {
+    const entry = Object.entries(row).find(([header]) => normalizeHeader(header) === alias);
+    if (entry) return entry[1];
+  }
+  for (const alias of aliases) {
+    const entry = Object.entries(row).find(([header]) => normalizeHeader(header).includes(alias));
+    if (entry) return entry[1];
+  }
+  return "";
 }
-
 export function normalizeTallyRows(dataset, rows) {
   return rows.map((source) => ({
     ...source,
@@ -43,7 +46,13 @@ export function normalizeTallyRows(dataset, rows) {
     _voucher: String(findValue(source, ["voucher_no", "voucher_number", "vch_no", "reference"]) ?? ""),
     _quantity: parseAmount(findValue(source, ["quantity", "qty", "closing_balance_qty"])),
     _rate: parseAmount(findValue(source, ["rate", "price"])),
-    _amount: parseAmount(findValue(source, ["amount", "debit", "sales", "value", "closing_balance_value"])),
+    _amount: parseAmount(findValue(source,
+      dataset === "sales"
+        ? ["credit_amount", "sales_amount", "amount", "credit", "sales", "debit_amount", "debit", "value"]
+        : dataset === "inventory"
+          ? ["closing_balance_value", "closing_value", "value", "amount"]
+          : ["amount", "balance", "outstanding", "value"]
+    )),
     _balance: parseAmount(findValue(source, ["outstanding", "balance", "closing_balance"])),
     _dataset: dataset,
   }));
