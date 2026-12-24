@@ -1,7 +1,7 @@
 import { useState } from "react";
 import Papa from "papaparse";
 import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
-import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage } from "./LifeCareOperations.jsx";
+import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
   LayoutDashboard, TrendingUp, TrendingDown, Package, Users, CreditCard,
@@ -1092,7 +1092,9 @@ function HomePage({ dark, setSection }) {
 
   return (
     <div className="space-y-6">
-      {/* Executive KPIs — answers "how healthy is the business today?" */}
+      <LifeCareOverview />
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">The legacy charts and KPI cards below are demonstration data. Use the Life Care imported-data panel above and the Tally-backed Sales, Inventory, Customers and Payments pages for imported figures.</div>
+      {/* Executive KPIs — legacy demonstration data, not live company figures */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {PRIMARY_KPIS.map((k) => <KpiCard key={k.label} item={k} dark={dark} />)}
       </div>
