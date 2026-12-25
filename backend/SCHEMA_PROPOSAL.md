@@ -1,6 +1,6 @@
 # Proposed persistence model — approval required
 
-**Status: revised proposal. No tables or migrations have been created.**
+**Status: initial schema and Alembic migration implemented on the security-foundation branch. Not yet applied to any database.**
 
 TallyPrime remains the accounting source of truth. The BI application stores imported snapshots and workflow metadata; it must not become a parallel accounting ledger.
 
@@ -10,11 +10,11 @@ Life Care's day-to-day system is designed for three user groups:
 
 1. **Business owner — user's father:** sole business owner and final business authority.
 2. **Administrator / analyst / reviewer — Vishal:** system administrator, BI analyst, import reviewer and solution architect.
-3. **Office staff:** operational contributors represented by staff profiles; no individual BI login is required.
+3. **Office staff:** operational contributors with individual BI accounts linked to staff profiles. No shared accounts.
 
 There is no regular in-house accountant role. External accountants handle tax and accounting work at year-end. They do not need permanent accounts or routine access to the application. The system should provide approved year-end reports/exports for the owner to share with them when required.
 
-## Proposed entities
+## Implemented initial entities (migration 0001)
 
 | Entity | Purpose | Key safeguards |
 | --- | --- | --- |
@@ -49,10 +49,10 @@ There is no regular in-house accountant role. External accountants handle tax an
 - Maintains the technical architecture and security controls.
 - Administrative access does not change the father's status as sole business owner.
 
-### 3. Office staff — profiles, not BI accounts
+### 3. Office staff — individual BI accounts linked to profiles
 
 - Each staff member has a profile showing name, designation, responsibilities, assigned work and recorded contributions.
-- Staff profiles do not authenticate or grant access to BI.
+- Each staff member authenticates with an individual account linked to their staff profile. Profiles describe work; memberships and permissions grant access.
 - You or another authorised logged-in user records/attributes tasks and achievements to the relevant profile.
 - Start with manual attribution inside LifeCare BI. This is the simplest, least coupled and easiest-to-test approach.
 - Do not assume automatic integration with the separate Field Work application. A later integration can be considered after its data/API and identity mapping are reviewed.
@@ -130,12 +130,11 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 5. Discard original Tally CSV uploads after successful acceptance; retain normalized data and import/audit metadata.
 6. Hosting provider remains undecided; compare student offers, free tiers and recurring production costs before selection.
 
-## Remaining decisions required before migrations and live data
+## Remaining decisions required before production data
 
-1. Implement individual staff BI accounts linked to staff profiles, with staff-only permissions and audit logging.
-2. Confirm company boundaries (one Life Care company initially is proposed).
-3. Confirm which year-end reports/exports the external accountant needs.
-4. Select the hosting provider and region after reviewing student eligibility, production-use terms, and recurring costs.
-5. Define backup, restore and retention periods for normalized records and customer contact data.
+1. Implement login, account provisioning, session revocation and server-side staff-only permissions; the schema is present but these controls are not.
+2. Define the year-end reports/exports required by the external accountant.
+3. Select the hosting provider and region after reviewing student eligibility, production-use terms, and recurring costs.
+4. Define backup, restore and retention periods for normalized records and customer contact data.
 
-Only after the remaining decisions are confirmed should SQLAlchemy models, Alembic migrations, upload endpoints and production authentication routes be implemented.
+The initial SQLAlchemy models and Alembic migration 0001 are committed on `feature/lifecare-security-foundation`. The migration has not been applied to any database. It defines the initial company, identity, staff, customer, financial-year, import, audit, task and reminder tables. Login, provisioning, authorization, audit enforcement, phone encryption/decryption, hosting, backup/restore retention and production operations remain incomplete. Do not load live data until these controls are implemented and reviewed.

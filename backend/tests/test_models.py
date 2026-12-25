@@ -1,0 +1,41 @@
+from sqlalchemy import ForeignKeyConstraint
+from app.models import Base, Company, Customer, FinancialYear, ImportBatch, Membership, StaffProfile, User
+
+
+def test_core_company_scoped_tables_exist():
+    expected = {
+        "companies", "users", "memberships", "staff_profiles",
+        "financial_years", "customers", "imports", "import_rows",
+        "audit_events", "tasks", "reminder_drafts",
+    }
+    assert expected.issubset(set(Base.metadata.tables))
+
+
+def test_staff_accounts_are_individual_and_linked_to_profiles():
+    assert "email_normalized" in User.__table__.columns
+    assert "password_hash" in User.__table__.columns
+    assert "user_id" in StaffProfile.__table__.columns
+    assert any(c.name == "uq_staff_profiles_user_id" for c in StaffProfile.__table__.constraints)
+
+
+def test_customer_phone_is_not_stored_as_plaintext_column():
+    columns = Customer.__table__.columns
+    assert "phone_ciphertext" in columns
+    assert "phone_number" not in columns
+    assert "phone_key_version" in columns
+
+
+def test_import_cannot_reference_a_financial_year_from_another_company():
+    constraints = [c for c in ImportBatch.__table__.constraints if isinstance(c, ForeignKeyConstraint)]
+    assert any(tuple(col.name for col in c.columns) == ("company_id", "financial_year_id") for c in constraints)
+
+
+def test_staff_roles_are_constrained():
+    role_check = next(c for c in Membership.__table__.constraints if getattr(c, "name", None) == "ck_memberships_valid_role")
+    assert "owner" in str(role_check.sqltext)
+    assert "staff" in str(role_check.sqltext)
+
+
+def test_financial_year_dates_are_explicit():
+    assert "start_date" in FinancialYear.__table__.columns
+    assert "end_date" in FinancialYear.__table__.columns
