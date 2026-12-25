@@ -81,12 +81,18 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 ## Customer contact data and reminders
 
 - Store customer phone numbers for legitimate business follow-up reminders.
-- Restrict access to the administrator and explicitly authorised users; mask phone numbers in general dashboard views.
+- **User decision (25 December 2026): all office staff should be able to view customer phone numbers.** This is the intended access policy, not yet an implemented permission.
+- Current architecture has staff profiles but no individual LifeCare BI accounts. Before enabling access, choose an authenticated staff workflow (for example, a separately approved integration with the existing Field Work app or individual authenticated accounts). Do not use a shared login or expose phone numbers on an unauthenticated screen; individual identity is required for access auditing and revocation.
+- Apply least-privilege access to other customer data and actions even where phone-number visibility is granted to all staff.
 - Protect phone numbers in transit and at rest; use application-level encryption where supported, with encryption keys stored separately from the database.
 - Do not include phone numbers in logs, analytics exports or routine audit payloads.
 - Keep reminders as drafts; no automatic WhatsApp/SMS sending.
-- Record draft creation, edits, approval and export/action events.
-- Confirm the exact authorised staff workflow before allowing staff to view or use customer contact details.
+- Record draft creation, edits, approval, phone-number access where feasible, and export/action events.
+
+## Financial-year handling
+
+- **User decision (25 December 2026): use the Indian April–March financial year.** Each financial year runs from 1 April through 31 March.
+- Store explicit start and end dates for each financial year; do not infer the year from an upload timestamp. Allow custom reporting periods without changing the underlying financial-year boundary.
 
 ## Import lifecycle and original CSV retention
 
@@ -115,17 +121,19 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 
 ## Decisions recorded from user direction
 
-1. No individual BI logins for every office staff member; use staff profiles for contribution visibility.
-2. Begin with manual staff contribution attribution inside LifeCare BI. Keep the separate Field Work app login as-is; defer integration.
-3. Store customer phone numbers for follow-up reminders, with restricted access and no automatic sending.
-4. Discard original Tally CSV uploads after successful acceptance; retain normalized data and import/audit metadata.
+1. No individual BI logins for every office staff member by default; use staff profiles for contribution visibility.
+2. Begin with manual staff contribution attribution inside LifeCare BI. Keep the separate Field Work app login as-is; defer integration unless separately approved.
+3. All office staff should be able to view customer phone numbers. The authentication and audit mechanism is an implementation dependency because staff currently have profiles, not BI accounts.
+4. Use the Indian April–March financial year (1 April–31 March).
+5. Discard original Tally CSV uploads after successful acceptance; retain normalized data and import/audit metadata.
+6. Hosting provider remains undecided; compare student offers, free tiers and recurring production costs before selection.
 
 ## Remaining decisions required before migrations and live data
 
-1. Confirm the exact office-staff permissions and who may view customer contact numbers.
-2. Confirm financial-year and company boundaries.
+1. Decide the authenticated access route for all staff to view customer phone numbers, while preserving individual auditability and the no-shared-login rule.
+2. Confirm company boundaries (one Life Care company initially is proposed).
 3. Confirm which year-end reports/exports the external accountant needs.
-4. Confirm the hosting provider and region before storing live business data.
+4. Select the hosting provider and region after reviewing student eligibility, production-use terms, and recurring costs.
 5. Define backup, restore and retention periods for normalized records and customer contact data.
 
 Only after the remaining decisions are confirmed should SQLAlchemy models, Alembic migrations, upload endpoints and production authentication routes be implemented.
