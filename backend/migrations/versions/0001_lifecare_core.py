@@ -47,7 +47,7 @@ def upgrade() -> None:
         sa.Column("role", sa.String(20), nullable=False),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.UniqueConstraint("user_id", "company_id", name="uq_memberships_user_id"),
+        sa.UniqueConstraint("user_id", "company_id", name="uq_memberships_user_id_company_id"),
         sa.CheckConstraint("role in ('owner', 'admin', 'reviewer', 'staff')", name="ck_memberships_valid_role"),
     )
     op.create_table(
@@ -62,7 +62,7 @@ def upgrade() -> None:
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.UniqueConstraint("user_id", name="uq_staff_profiles_user_id"),
-        sa.UniqueConstraint("company_id", "employee_code", name="uq_staff_profiles_company_id"),
+        sa.UniqueConstraint("company_id", "employee_code", name="uq_staff_profiles_company_id_employee_code"),
         sa.UniqueConstraint("company_id", "id", name="uq_staff_profiles_company_id_id"),
     )
     op.create_table(
@@ -73,7 +73,7 @@ def upgrade() -> None:
         sa.Column("start_date", sa.Date(), nullable=False),
         sa.Column("end_date", sa.Date(), nullable=False),
         sa.Column("is_closed", sa.Boolean(), nullable=False, server_default=sa.false()),
-        sa.UniqueConstraint("company_id", "label", name="uq_financial_years_company_id"),
+        sa.UniqueConstraint("company_id", "label", name="uq_financial_years_company_id_label"),
         sa.UniqueConstraint("company_id", "id", name="uq_financial_years_company_id_id"),
         sa.CheckConstraint("end_date > start_date", name="ck_financial_years_valid_date_range"),
         sa.CheckConstraint("extract(month from start_date) = 4 and extract(day from start_date) = 1", name="ck_financial_years_fy_starts_april_first"),
@@ -89,7 +89,7 @@ def upgrade() -> None:
         sa.Column("phone_key_version", sa.String(40)),
         sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.true()),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.UniqueConstraint("company_id", "customer_code", name="uq_customers_company_id"),
+        sa.UniqueConstraint("company_id", "customer_code", name="uq_customers_company_id_customer_code"),
         sa.UniqueConstraint("company_id", "id", name="uq_customers_company_id_id"),
     )
     op.create_index("ix_customers_company_name", "customers", ["company_id", "name"])
@@ -110,7 +110,7 @@ def upgrade() -> None:
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["company_id", "financial_year_id"], ["financial_years.company_id", "financial_years.id"], ondelete="RESTRICT"),
-        sa.UniqueConstraint("company_id", "report_type", "financial_year_id", "file_sha256", name="uq_imports_company_id"),
+        sa.UniqueConstraint("company_id", "report_type", "financial_year_id", "file_sha256", name="uq_imports_company_id_report_type_financial_year_id_file_sha256"),
         sa.CheckConstraint("status in ('uploaded', 'validated', 'accepted', 'rejected', 'failed')", name="ck_imports_valid_status"),
         sa.CheckConstraint("length(file_sha256) = 64", name="ck_imports_sha256_length"),
     )
@@ -122,7 +122,7 @@ def upgrade() -> None:
         sa.Column("source_row_number", sa.Integer(), nullable=False),
         sa.Column("normalized_data", json_type, nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.UniqueConstraint("import_id", "source_row_number", name="uq_import_rows_import_id"),
+        sa.UniqueConstraint("import_id", "source_row_number", name="uq_import_rows_import_id_source_row_number"),
         sa.CheckConstraint("source_row_number > 0", name="ck_import_rows_positive_source_row"),
     )
     op.create_index("ix_import_rows_import", "import_rows", ["import_id"])
