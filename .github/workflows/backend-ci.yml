@@ -23,7 +23,11 @@ jobs:
           cache-dependency-path: backend/requirements.txt
       - name: Install dependencies
         run: python -m pip install -r requirements.txt
-      - name: Validate migrations are discoverable
+      - name: Validate migration graph
         run: python -m alembic history
+      - name: Compile PostgreSQL migration SQL without applying it
+        env:
+          DATABASE_URL: postgresql+psycopg://lifecare:ci-only@localhost:5432/lifecare
+        run: python -m alembic upgrade head --sql
       - name: Run tests
         run: python -m pytest -q
