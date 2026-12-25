@@ -1,6 +1,6 @@
 # Proposed persistence model — approval required
 
-**Status: revised proposal. No tables or migrations have been created.**
+**Status: initial schema and Alembic migration implemented on the security-foundation branch. Not yet applied to any database.**
 
 TallyPrime remains the accounting source of truth. The BI application stores imported snapshots and workflow metadata; it must not become a parallel accounting ledger.
 
@@ -14,7 +14,7 @@ Life Care's day-to-day system is designed for three user groups:
 
 There is no regular in-house accountant role. External accountants handle tax and accounting work at year-end. They do not need permanent accounts or routine access to the application. The system should provide approved year-end reports/exports for the owner to share with them when required.
 
-## Proposed entities
+## Implemented initial entities (migration 0001)
 
 | Entity | Purpose | Key safeguards |
 | --- | --- | --- |
@@ -130,7 +130,7 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 5. Discard original Tally CSV uploads after successful acceptance; retain normalized data and import/audit metadata.
 6. Hosting provider remains undecided; compare student offers, free tiers and recurring production costs before selection.
 
-## Remaining decisions required before migrations and live data
+## Remaining decisions required before production data
 
 1. Implement individual staff BI accounts linked to staff profiles, with staff-only permissions and audit logging.
 2. Confirm company boundaries (one Life Care company initially is proposed).
