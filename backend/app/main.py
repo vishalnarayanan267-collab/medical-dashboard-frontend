@@ -1,5 +1,6 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from uuid import uuid4
 from .config import get_settings
 from .database import check_database
 
@@ -19,12 +20,30 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
+    expose_headers=["X-Request-ID"],
 )
+
+
+@app.middleware("http")
+async def security_response_headers(request, call_next):
+    # Generate a server-owned correlation ID; never reflect an untrusted header.
+    request_id = str(uuid4())
+    response = await call_next(request)
+    response.headers["X-Request-ID"] = request_id
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Cache-Control"] = "no-store"
+    if settings.app_env.lower() == "production":
+        # Production must terminate TLS before requests reach this service.
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    return response
 
 
 @app.get(f"{settings.api_prefix}/health", tags=["operations"])
 def health():
-    return {"status": "ok", "service": "lifecare-bi-api", "environment": settings.app_env}
+    return {"status": "ok"}
 
 
 @app.get(f"{settings.api_prefix}/ready", tags=["operations"])
