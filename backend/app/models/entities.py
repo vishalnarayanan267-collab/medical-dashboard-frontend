@@ -4,7 +4,7 @@ from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
-    Boolean, CheckConstraint, Date, DateTime, ForeignKey, Index, Integer,
+    Boolean, CheckConstraint, Date, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer,
     LargeBinary, String, Text, UniqueConstraint, Uuid, func
 )
 from sqlalchemy.dialects.postgresql import JSONB
@@ -85,6 +85,7 @@ class FinancialYear(Base):
     __tablename__ = "financial_years"
     __table_args__ = (
         UniqueConstraint("company_id", "label"),
+        UniqueConstraint("company_id", "id"),
         CheckConstraint("end_date > start_date", name="valid_date_range"),
         CheckConstraint("extract(month from start_date) = 4 and extract(day from start_date) = 1", name="fy_starts_april_first"),
         CheckConstraint("extract(month from end_date) = 3 and extract(day from end_date) = 31", name="fy_ends_march_31"),
@@ -103,6 +104,7 @@ class Customer(Base):
     __table_args__ = (
         UniqueConstraint("company_id", "customer_code"),
         Index("ix_customers_company_name", "company_id", "name"),
+        UniqueConstraint("company_id", "id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -119,6 +121,7 @@ class ImportBatch(Base):
     __tablename__ = "imports"
     __table_args__ = (
         UniqueConstraint("company_id", "report_type", "financial_year_id", "file_sha256"),
+        ForeignKeyConstraint(["company_id", "financial_year_id"], ["financial_years.company_id", "financial_years.id"], ondelete="RESTRICT"),
         CheckConstraint("status in ('uploaded', 'validated', 'accepted', 'rejected', 'failed')", name="valid_status"),
         CheckConstraint("length(file_sha256) = 64", name="sha256_length"),
         Index("ix_imports_company_status", "company_id", "status"),
@@ -126,7 +129,7 @@ class ImportBatch(Base):
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"), nullable=False)
-    financial_year_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("financial_years.id", ondelete="RESTRICT"), nullable=False)
+    financial_year_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     report_type: Mapped[str] = mapped_column(String(50), nullable=False)
     file_sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     source_filename: Mapped[str] = mapped_column(String(255), nullable=False)
@@ -178,13 +181,14 @@ class Task(Base):
     __table_args__ = (
         CheckConstraint("status in ('open', 'in_progress', 'done', 'cancelled')", name="valid_status"),
         Index("ix_tasks_company_due", "company_id", "due_date"),
+        ForeignKeyConstraint(["company_id", "assigned_staff_profile_id"], ["staff_profiles.company_id", "staff_profiles.id"], ondelete="RESTRICT"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"), nullable=False)
     title: Mapped[str] = mapped_column(String(200), nullable=False)
     description: Mapped[str | None] = mapped_column(Text)
-    assigned_staff_profile_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("staff_profiles.id", ondelete="RESTRICT"))
+    assigned_staff_profile_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True))
     created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     due_date: Mapped[date | None] = mapped_column(Date)
     status: Mapped[str] = mapped_column(String(20), nullable=False, default="open")
@@ -196,11 +200,12 @@ class ReminderDraft(Base):
     __table_args__ = (
         CheckConstraint("status in ('draft', 'approved', 'cancelled')", name="valid_status"),
         Index("ix_reminders_company_status", "company_id", "status"),
+        ForeignKeyConstraint(["company_id", "customer_id"], ["customers.company_id", "customers.id"], ondelete="RESTRICT"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
     company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"), nullable=False)
-    customer_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("customers.id", ondelete="RESTRICT"), nullable=False)
+    customer_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     created_by_user_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False)
     approved_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
     message_template_key: Mapped[str] = mapped_column(String(80), nullable=False)
