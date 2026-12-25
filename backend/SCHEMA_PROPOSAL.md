@@ -10,7 +10,7 @@ Life Care's day-to-day system is designed for three user groups:
 
 1. **Business owner — user's father:** sole business owner and final business authority.
 2. **Administrator / analyst / reviewer — Vishal:** system administrator, BI analyst, import reviewer and solution architect.
-3. **Office staff:** operational contributors represented by staff profiles; no individual BI login is required.
+3. **Office staff:** operational contributors with individual BI accounts linked to staff profiles. No shared accounts.
 
 There is no regular in-house accountant role. External accountants handle tax and accounting work at year-end. They do not need permanent accounts or routine access to the application. The system should provide approved year-end reports/exports for the owner to share with them when required.
 
@@ -49,10 +49,10 @@ There is no regular in-house accountant role. External accountants handle tax an
 - Maintains the technical architecture and security controls.
 - Administrative access does not change the father's status as sole business owner.
 
-### 3. Office staff — profiles, not BI accounts
+### 3. Office staff — individual BI accounts linked to profiles
 
 - Each staff member has a profile showing name, designation, responsibilities, assigned work and recorded contributions.
-- Staff profiles do not authenticate or grant access to BI.
+- Each staff member authenticates with an individual account linked to their staff profile. Profiles describe work; memberships and permissions grant access.
 - You or another authorised logged-in user records/attributes tasks and achievements to the relevant profile.
 - Start with manual attribution inside LifeCare BI. This is the simplest, least coupled and easiest-to-test approach.
 - Do not assume automatic integration with the separate Field Work application. A later integration can be considered after its data/API and identity mapping are reviewed.
@@ -138,4 +138,4 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 4. Select the hosting provider and region after reviewing student eligibility, production-use terms, and recurring costs.
 5. Define backup, restore and retention periods for normalized records and customer contact data.
 
-Only after the remaining decisions are confirmed should SQLAlchemy models, Alembic migrations, upload endpoints and production authentication routes be implemented.
+The user has confirmed individual staff accounts, all-staff customer phone visibility for legitimate follow-up, April–March financial years, and a single initial LifeCare company as the proposed boundary. Hosting and backup/restore retention remain open. Implement schema and migrations only after those remaining operational choices are confirmed; never treat this proposal as an applied database schema.
