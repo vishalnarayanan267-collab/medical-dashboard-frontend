@@ -81,8 +81,10 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 ## Customer contact data and reminders
 
 - Store customer phone numbers for legitimate business follow-up reminders.
-- **User decision (25 December 2026): all office staff should be able to view customer phone numbers.** This is the intended access policy, not yet an implemented permission.
-- Current architecture has staff profiles but no individual LifeCare BI accounts. Before enabling access, choose an authenticated staff workflow (for example, a separately approved integration with the existing Field Work app or individual authenticated accounts). Do not use a shared login or expose phone numbers on an unauthenticated screen; individual identity is required for access auditing and revocation.
+- **User decision (25 December 2026): all office staff should be able to view customer phone numbers.**
+- **Implementation choice (25 December 2026): use individual, simple LifeCare BI staff accounts** rather than building an integration with the separate Field Work app. This is the smallest self-contained implementation that gives each person an auditable identity and allows access to be revoked independently.
+- Keep staff profiles as the contribution directory and link each profile to its login identity. No shared staff account. Keep the Field Work app and its existing login unchanged; do not build SSO or cross-app integration in this phase.
+- Staff accounts should expose only the staff workspace and customer contact details needed for follow-up; no imports, financial administration, system settings or owner-only approvals.
 - Apply least-privilege access to other customer data and actions even where phone-number visibility is granted to all staff.
 - Protect phone numbers in transit and at rest; use application-level encryption where supported, with encryption keys stored separately from the database.
 - Do not include phone numbers in logs, analytics exports or routine audit payloads.
@@ -121,7 +123,7 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 
 ## Decisions recorded from user direction
 
-1. No individual BI logins for every office staff member by default; use staff profiles for contribution visibility.
+1. Staff profiles remain the contribution directory; after the 25 December 2026 decision, each staff member will also have a simple individual BI login so all-staff phone visibility can be authenticated and audited. Field Work app login remains separate.
 2. Begin with manual staff contribution attribution inside LifeCare BI. Keep the separate Field Work app login as-is; defer integration unless separately approved.
 3. All office staff should be able to view customer phone numbers. The authentication and audit mechanism is an implementation dependency because staff currently have profiles, not BI accounts.
 4. Use the Indian April–March financial year (1 April–31 March).
@@ -130,7 +132,7 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 
 ## Remaining decisions required before migrations and live data
 
-1. Decide the authenticated access route for all staff to view customer phone numbers, while preserving individual auditability and the no-shared-login rule.
+1. Implement individual staff BI accounts linked to staff profiles, with staff-only permissions and audit logging.
 2. Confirm company boundaries (one Life Care company initially is proposed).
 3. Confirm which year-end reports/exports the external accountant needs.
 4. Select the hosting provider and region after reviewing student eligibility, production-use terms, and recurring costs.
