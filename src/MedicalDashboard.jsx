@@ -23,7 +23,7 @@ import {
 /*  MOCK DATA                                                          */
 /* ------------------------------------------------------------------ */
 
-const fmt = (n) => "$" + n.toLocaleString("en-US");
+const fmt = (n) => "₹" + n.toLocaleString("en-IN");
 const fmtK = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + "K" : n);
 
 const revenueTrend = [
@@ -246,7 +246,7 @@ function computeDataQuality(allRows, columns) {
 }
 
 const fmtCurrency0 = (n) => fmt(Math.round(n));
-const fmtStat = (v, kind) => (kind === "currency" ? fmt(Math.round(v)) : kind === "percent" ? `${v}%` : v.toLocaleString("en-US"));
+const fmtStat = (v, kind) => (kind === "currency" ? fmt(Math.round(v)) : kind === "percent" ? `${v}%` : v.toLocaleString("en-IN"));
 
 const NAV_ITEMS = [
   { key: "home", label: "Dashboard", icon: LayoutDashboard },
@@ -267,7 +267,7 @@ const NAV_FOOTER = [
 // shape KpiCard expects — keeps KpiCard itself dumb and reusable.
 const kpiCardItem = (k) => ({
   label: k.label,
-  value: k.kind === "currency" ? fmt(k.value) : k.kind === "percent" ? `${k.value}%` : k.value.toLocaleString("en-US"),
+  value: k.kind === "currency" ? fmt(k.value) : k.kind === "percent" ? `${k.value}%` : k.value.toLocaleString("en-IN"),
   delta: `${k.delta > 0 ? "+" : ""}${k.delta}${k.deltaIsCount ? "" : "%"}`,
   up: k.up,
   icon: k.icon,
@@ -383,10 +383,10 @@ function DataQualityCard({ quality, datasetLabel, dark }) {
   const empty = quality.totalRecords === 0;
 
   const tiles = [
-    { label: "Missing Values", value: empty ? "—" : quality.missingValues.toLocaleString("en-US"), icon: AlertTriangle },
-    { label: "Duplicate Rows", value: empty ? "—" : quality.duplicateRows.toLocaleString("en-US"), icon: Copy },
-    { label: "Total Records", value: empty ? "—" : quality.totalRecords.toLocaleString("en-US"), icon: Database },
-    { label: "Total Columns", value: empty ? "—" : quality.totalColumns.toLocaleString("en-US"), icon: Layers },
+    { label: "Missing Values", value: empty ? "—" : quality.missingValues.toLocaleString("en-IN"), icon: AlertTriangle },
+    { label: "Duplicate Rows", value: empty ? "—" : quality.duplicateRows.toLocaleString("en-IN"), icon: Copy },
+    { label: "Total Records", value: empty ? "—" : quality.totalRecords.toLocaleString("en-IN"), icon: Database },
+    { label: "Total Columns", value: empty ? "—" : quality.totalColumns.toLocaleString("en-IN"), icon: Layers },
   ];
 
   return (
@@ -415,7 +415,7 @@ function DataQualityCard({ quality, datasetLabel, dark }) {
       {empty ? (
         <p className={`text-xs mt-4 ${textSub}`}>No file uploaded yet for this dataset — upload a CSV to see live quality metrics.</p>
       ) : (
-        <p className={`text-xs mt-4 ${textSub}`}>Memory usage ≈ {quality.memoryUsageKb.toLocaleString("en-US")} KB</p>
+        <p className={`text-xs mt-4 ${textSub}`}>Memory usage ≈ {quality.memoryUsageKb.toLocaleString("en-IN")} KB</p>
       )}
     </div>
   );
@@ -542,7 +542,7 @@ function LandingPage({ onLogin }) {
             <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center">
               <Stethoscope className="h-5 w-5 text-white" />
             </div>
-            <span className="font-semibold text-lg tracking-tight">MediPulse<span className="text-blue-600">BI</span></span>
+            <span className="font-semibold text-lg tracking-tight">LifeCare <span className="text-blue-600">Office</span></span>
           </div>
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
             <a href="#features" className="hover:text-slate-900">Features</a>
@@ -763,7 +763,7 @@ function LandingPage({ onLogin }) {
               <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
                 <Stethoscope className="h-4 w-4 text-white" />
               </div>
-              <span className="font-semibold text-white">MediPulse<span className="text-blue-500">BI</span></span>
+              <span className="font-semibold text-white">LifeCare <span className="text-blue-500">Office</span></span>
             </div>
             <p className="text-sm mt-4 max-w-xs">Business intelligence built for medical distributors — sales, inventory, pricing, and forecasting in one dashboard.</p>
             <div className="mt-5">
@@ -805,7 +805,7 @@ function LandingPage({ onLogin }) {
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-6 mt-12 pt-6 border-t border-slate-800 text-xs flex flex-col sm:flex-row justify-between gap-3">
-          <span>© 2026 MediPulseBI. All rights reserved.</span>
+          <span>© 2026 LifeCare Office. All rights reserved.</span>
           <span>Made for medical distribution teams.</span>
         </div>
       </footer>
@@ -862,7 +862,7 @@ function LoginPage({ onSuccess, onBack }) {
           <div className="h-9 w-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center">
             <Stethoscope className="h-5 w-5 text-white" />
           </div>
-          <span className="font-semibold text-lg">MediPulseBI</span>
+          <span className="font-semibold text-lg">LifeCare Office</span>
         </div>
         <div className="relative">
           <div className="h-16 w-16 rounded-2xl bg-white/10 backdrop-blur flex items-center justify-center mb-6">
@@ -875,7 +875,7 @@ function LoginPage({ onSuccess, onBack }) {
             <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> 99.95% uptime</span>
           </div>
         </div>
-        <p className="relative text-xs text-blue-200">© 2026 MediPulseBI · Trusted by 500+ medical distributors</p>
+        <p className="relative text-xs text-blue-200">LifeCare Medical Agency · Internal office workspace</p>
       </div>
 
       {/* RIGHT */}
@@ -888,7 +888,7 @@ function LoginPage({ onSuccess, onBack }) {
             <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center">
               <Stethoscope className="h-5 w-5 text-white" />
             </div>
-            <span className="font-semibold text-lg text-slate-800">MediPulseBI</span>
+            <span className="font-semibold text-lg text-slate-800">LifeCare Office</span>
           </div>
           <h1 className="text-2xl font-bold text-slate-900">Log in to your account</h1>
           <p className="text-sm text-slate-500 mt-1.5">Enter your details to access the dashboard.</p>
@@ -974,10 +974,10 @@ function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, set
       {mobileOpen && <div className="fixed inset-0 bg-black/40 z-40 md:hidden" onClick={() => setMobileOpen(false)} />}
       <aside className={`fixed z-50 md:z-30 top-0 left-0 h-full ${width} ${base} border-r flex flex-col transition-all duration-200 ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}>
         <div className={`h-16 flex items-center gap-2 px-4 border-b ${dark ? "border-slate-800" : "border-slate-200"}`}>
-          <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+          <div className="h-9 w-9 rounded-xl bg-blue-700 flex items-center justify-center shrink-0">
             <Stethoscope className="h-5 w-5 text-white" />
           </div>
-          {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>MediPulse<span className="text-blue-500">BI</span></span>}
+          {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>LifeCare <span className="text-blue-500">Office</span></span>}
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
           {NAV_ITEMS.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
@@ -1000,7 +1000,7 @@ function Navbar({ collapsed, dark, setDark, setMobileOpen, section }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const title = [...NAV_ITEMS, ...NAV_FOOTER].find((n) => n.key === section)?.label || "Dashboard";
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   const notifications = [
     { text: "Infusion Pump stock fell below reorder level", time: "12m ago", type: "warning" },
@@ -1060,8 +1060,8 @@ function Navbar({ collapsed, dark, setDark, setMobileOpen, section }) {
           {profileOpen && (
             <div className={`absolute right-0 mt-2 w-48 rounded-xl border shadow-lg overflow-hidden text-sm ${dark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"}`}>
               <div className={`px-4 py-3 border-b ${dark ? "border-slate-700" : "border-slate-100"}`}>
-                <p className="font-medium">Sanjay Kumar</p>
-                <p className="text-xs text-slate-400">Operations Manager</p>
+                <p className="font-medium">Office member</p>
+                <p className="text-xs text-slate-400">LifeCare Medical Agency</p>
               </div>
               <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><Settings className="h-4 w-4" /> Settings</button>
               <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 text-red-500 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><LogOut className="h-4 w-4" /> Logout</button>
@@ -1093,7 +1093,7 @@ function HomePage({ dark, setSection }) {
   return (
     <div className="space-y-6">
       <LifeCareOverview />
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">The legacy charts and KPI cards below are demonstration data. Use the Life Care imported-data panel above and the Tally-backed Sales, Inventory, Customers and Payments pages for imported figures.</div>
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">PREVIEW DATA ONLY — sample charts are illustrative, not LifeCare accounts. Use the imported-data panel and reconcile all figures with TallyPrime. This preview is not protected for real office data.</div>
       {/* Executive KPIs — legacy demonstration data, not live company figures */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {PRIMARY_KPIS.map((k) => <KpiCard key={k.label} item={k} dark={dark} />)}
@@ -1592,8 +1592,8 @@ const importActive = () => setActive({ status: "imported" });
               <p className={`text-xs mt-1 ${textSub}`}>{d.description}</p>
               <p className={`text-xs mt-2 ${textSub}`}>
                 {session?.status === "imported"
-                  ? `${session.rowCount.toLocaleString("en-US")} rows · just now`
-                  : d.lastUpload ? `${d.rows.toLocaleString("en-US")} rows · ${d.lastUpload}` : "No file uploaded yet"}
+                  ? `${session.rowCount.toLocaleString("en-IN")} rows · just now`
+                  : d.lastUpload ? `${d.rows.toLocaleString("en-IN")} rows · ${d.lastUpload}` : "No file uploaded yet"}
               </p>
             </button>
           );
@@ -1636,7 +1636,7 @@ const importActive = () => setActive({ status: "imported" });
                   <p className={`text-sm font-medium ${textMain}`}>{activeUpload.fileName}</p>
                   <p className={`text-xs ${textSub}`}>
                     {activeUpload.columns?.length || 0} columns detected
-                    {activeUpload.status !== "parsing" && activeUpload.rowCount != null && ` · ${activeUpload.rowCount.toLocaleString("en-US")} rows`}
+                    {activeUpload.status !== "parsing" && activeUpload.rowCount != null && ` · ${activeUpload.rowCount.toLocaleString("en-IN")} rows`}
                   </p>
                 </div>
               </div>
@@ -1666,7 +1666,7 @@ const importActive = () => setActive({ status: "imported" });
                 </div>
                 <div className="flex items-center gap-3 mt-5">
                   <button onClick={importActive} className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors">
-                    <CheckCircle2 className="h-4 w-4" /> Imported {activeUpload.rowCount.toLocaleString("en-US")} rows locally
+                    <CheckCircle2 className="h-4 w-4" /> Imported {activeUpload.rowCount.toLocaleString("en-IN")} rows locally
                   </button>
                   <button onClick={resetActive} className={`text-sm font-medium ${textSub}`}>Cancel</button>
                 </div>
@@ -1798,7 +1798,7 @@ const ROADMAP = {
 };
 
 export default function App() {
-  const [view, setView] = useState("landing"); // landing | login | app
+  const [view, setView] = useState("app"); // preview opens directly into the internal dashboard
   const [section, setSection] = useState("home");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
