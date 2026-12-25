@@ -875,7 +875,7 @@ function LoginPage({ onSuccess, onBack }) {
             <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> 99.95% uptime</span>
           </div>
         </div>
-        <p className="relative text-xs text-blue-200">© 2026 LifeCare Office · Trusted by 500+ medical distributors</p>
+        <p className="relative text-xs text-blue-200">LifeCare Medical Agency · Internal office workspace</p>
       </div>
 
       {/* RIGHT */}
@@ -977,7 +977,7 @@ function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, set
           <div className="h-9 w-9 rounded-xl bg-blue-700 flex items-center justify-center shrink-0">
             <Stethoscope className="h-5 w-5 text-white" />
           </div>
-          {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>MediPulse<span className="text-blue-500">BI</span></span>}
+          {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>LifeCare <span className="text-blue-500">Office</span></span>}
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
           {NAV_ITEMS.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
@@ -1060,8 +1060,8 @@ function Navbar({ collapsed, dark, setDark, setMobileOpen, section }) {
           {profileOpen && (
             <div className={`absolute right-0 mt-2 w-48 rounded-xl border shadow-lg overflow-hidden text-sm ${dark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"}`}>
               <div className={`px-4 py-3 border-b ${dark ? "border-slate-700" : "border-slate-100"}`}>
-                <p className="font-medium">Sanjay Kumar</p>
-                <p className="text-xs text-slate-400">Operations Manager</p>
+                <p className="font-medium">Office member</p>
+                <p className="text-xs text-slate-400">LifeCare Medical Agency</p>
               </div>
               <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><Settings className="h-4 w-4" /> Settings</button>
               <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 text-red-500 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><LogOut className="h-4 w-4" /> Logout</button>
