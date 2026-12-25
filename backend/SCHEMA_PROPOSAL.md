@@ -132,10 +132,9 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 
 ## Remaining decisions required before production data
 
-1. Implement individual staff BI accounts linked to staff profiles, with staff-only permissions and audit logging.
-2. Confirm company boundaries (one Life Care company initially is proposed).
-3. Confirm which year-end reports/exports the external accountant needs.
-4. Select the hosting provider and region after reviewing student eligibility, production-use terms, and recurring costs.
-5. Define backup, restore and retention periods for normalized records and customer contact data.
+1. Implement login, account provisioning, session revocation and server-side staff-only permissions; the schema is present but these controls are not.
+2. Define the year-end reports/exports required by the external accountant.
+3. Select the hosting provider and region after reviewing student eligibility, production-use terms, and recurring costs.
+4. Define backup, restore and retention periods for normalized records and customer contact data.
 
-The user has confirmed individual staff accounts, all-staff customer phone visibility for legitimate follow-up, April–March financial years, and a single initial LifeCare company as the proposed boundary. Hosting and backup/restore retention remain open. Implement schema and migrations only after those remaining operational choices are confirmed; never treat this proposal as an applied database schema.
+The initial SQLAlchemy models and Alembic migration 0001 are committed on `feature/lifecare-security-foundation`. The migration has not been applied to any database. It defines the initial company, identity, staff, customer, financial-year, import, audit, task and reminder tables. Login, provisioning, authorization, audit enforcement, phone encryption/decryption, hosting, backup/restore retention and production operations remain incomplete. Do not load live data until these controls are implemented and reviewed.
