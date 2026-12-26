@@ -1,6 +1,6 @@
 # Proposed persistence model — approval required
 
-**Status: initial schema and Alembic migration implemented on the security-foundation branch. Not yet applied to any database.**
+**Status (Phase 4 branch): initial schema plus authentication/session implementation committed for review. Migrations 0001 and 0002 are not applied to any database.**
 
 TallyPrime remains the accounting source of truth. The BI application stores imported snapshots and workflow metadata; it must not become a parallel accounting ledger.
 
@@ -138,3 +138,10 @@ Keep advanced analytics, raw imports, technical settings and detailed reconcilia
 4. Define backup, restore and retention periods for normalized records and customer contact data.
 
 The initial SQLAlchemy models and Alembic migration 0001 are committed on `feature/lifecare-security-foundation`. The migration has not been applied to any database. It defines the initial company, identity, staff, customer, financial-year, import, audit, task and reminder tables. Login, provisioning, authorization, audit enforcement, phone encryption/decryption, hosting, backup/restore retention and production operations remain incomplete. Do not load live data until these controls are implemented and reviewed.
+
+
+## Phase 4 authentication implementation (review branch)
+
+The authentication implementation is on the separate branch feature/lifecare-authentication, based on the security-foundation branch. It includes login, short-lived access tokens, hashed rotating refresh tokens, revocable server-side sessions, CSRF checks for refresh/logout, current-identity lookup, role-gated account provisioning and a one-time first-owner bootstrap script.
+
+This is a review-stage foundation, not a production security sign-off. Distributed rate limiting, MFA, password reset/invitations, full audit-event enforcement, customer-phone encryption/key management, frontend login integration, backup/restore and production deployment remain outstanding. Do not load live customer or Tally data. The Field Work application remains separate.
