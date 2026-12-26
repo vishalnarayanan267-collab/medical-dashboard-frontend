@@ -1,5 +1,4 @@
-"""Add revocable refresh-token sessions.
-
+"""Add revocable refresh-token sessions with membership consistency.
 Revision ID: 0002_user_sessions
 Revises: 0001_lifecare_core
 """
@@ -13,6 +12,7 @@ depends_on = None
 
 
 def upgrade() -> None:
+    op.create_unique_constraint("uq_memberships_company_id_id", "memberships", ["company_id", "id"])
     op.create_table(
         "user_sessions",
         sa.Column("id", sa.Uuid(as_uuid=True), primary_key=True, nullable=False),
@@ -24,9 +24,8 @@ def upgrade() -> None:
         sa.Column("revoked_at", sa.DateTime(timezone=True)),
         sa.Column("last_used_at", sa.DateTime(timezone=True)),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="CASCADE"),
-        sa.ForeignKeyConstraint(["membership_id"], ["memberships.id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["user_id", "company_id"], ["memberships.user_id", "memberships.company_id"], ondelete="CASCADE"),
+        sa.ForeignKeyConstraint(["company_id", "membership_id"], ["memberships.company_id", "memberships.id"], ondelete="CASCADE"),
         sa.UniqueConstraint("refresh_token_hash", name="uq_user_sessions_refresh_token_hash"),
     )
     op.create_index("ix_user_sessions_user_id", "user_sessions", ["user_id"])
@@ -39,3 +38,4 @@ def downgrade() -> None:
     op.drop_index("ix_user_sessions_company_id", table_name="user_sessions")
     op.drop_index("ix_user_sessions_user_id", table_name="user_sessions")
     op.drop_table("user_sessions")
+    op.drop_constraint("uq_memberships_company_id_id", "memberships", type_="unique")
