@@ -2,7 +2,7 @@ name: Backend CI
 
 on:
   pull_request:
-    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation]
+    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication]
   push:
     branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation]
 
