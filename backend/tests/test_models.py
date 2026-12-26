@@ -1,13 +1,10 @@
 from sqlalchemy import ForeignKeyConstraint
-from app.models import Base, Company, Customer, FinancialYear, ImportBatch, Membership, StaffProfile, User
+from app.models import Base, Company, Customer, FinancialYear, ImportBatch, Membership, StaffProfile, User, UserSession
 
 
 def test_core_company_scoped_tables_exist():
-    expected = {
-        "companies", "users", "memberships", "staff_profiles",
-        "financial_years", "customers", "imports", "import_rows",
-        "audit_events", "tasks", "reminder_drafts",
-    }
+    expected = {"companies", "users", "memberships", "staff_profiles", "financial_years",
+                "customers", "imports", "import_rows", "audit_events", "tasks", "reminder_drafts", "user_sessions"}
     assert expected.issubset(set(Base.metadata.tables))
 
 
@@ -39,3 +36,11 @@ def test_staff_roles_are_constrained():
 def test_financial_year_dates_are_explicit():
     assert "start_date" in FinancialYear.__table__.columns
     assert "end_date" in FinancialYear.__table__.columns
+
+
+def test_user_sessions_store_refresh_hashes_and_revocation_state():
+    columns = UserSession.__table__.columns
+    assert "refresh_token_hash" in columns
+    assert "revoked_at" in columns
+    assert "expires_at" in columns
+    assert "refresh_token" not in columns
