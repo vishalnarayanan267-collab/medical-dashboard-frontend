@@ -110,7 +110,7 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
     except ValueError:
         _clear_auth_cookies(response)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh session is invalid.")
-    session = db.get(UserSession, session_id)
+    session = db.scalar(select(UserSession).where(UserSession.id == session_id).with_for_update())
     if session is None or session.revoked_at is not None:
         _clear_auth_cookies(response)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Refresh session is no longer active.")
@@ -155,13 +155,12 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
 
 
 @router.get("/me")
-def me(principal: Principal = Depends(get_current_principal)):
-    profile = None
-    if principal.membership.role == "staff":
-        profile = principal.user.id
+def me(principal: Principal = Depends(get_current_principal), db: Session = Depends(get_db)):
+    profile = db.scalar(select(StaffProfile).where(StaffProfile.user_id == principal.user.id,
+                                                   StaffProfile.company_id == principal.company.id))
     return {"id": str(principal.user.id), "email": principal.user.email_normalized,
             "display_name": principal.user.display_name, "role": principal.membership.role,
-            "company": principal.company.name, "staff_profile_user_id": str(profile) if profile else None}
+            "company": principal.company.name, "staff_profile_id": str(profile.id) if profile else None}
 
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
