@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.database import get_db
-from app.models import Company, FinancialYear, ImportBatch, ImportRow, Membership, StaffProfile, Task, User
+from app.models import Company, Customer, FinancialYear, ImportBatch, ImportRow, Membership, StaffProfile, Task, User
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
@@ -399,3 +399,70 @@ def test_postgres_rls_isolates_company_rows_even_without_query_filters(account):
     with TestingSession() as db:
         # A session without tenant context must not see tenant-scoped rows.
         assert db.scalars(select(Task)).all() == []
+
+
+
+def test_customer_phone_is_encrypted_at_rest_and_available_to_authorized_staff(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    created = client.post("/api/v1/customers", json={
+        "customer_code": "CUST-ENC-01",
+        "name": "Madurai General Hospital",
+        "phone": "+91 98765-43210",
+    })
+    assert created.status_code == 201, created.text
+    customer = created.json()
+    assert customer["phone"] == "+919876543210"
+
+    with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
+        stored = db.query(Customer).filter(Customer.id == __import__("uuid").UUID(customer["id"])).one()
+        assert stored.phone_ciphertext
+        assert stored.phone_key_version == "test-v1"
+        assert b"9876543210" not in stored.phone_ciphertext
+
+    provisioned = client.post("/api/v1/auth/users", json={
+        "email": "customer.staff@example.test",
+        "display_name": "Customer Staff",
+        "initial_password": "Staff-Initial-Password-2026!",
+        "role": "staff",
+        "employee_code": "LC-CUST-01",
+        "designation": "Office Assistant",
+    })
+    assert provisioned.status_code == 201
+    assert sign_in(client, "customer.staff@example.test", "Staff-Initial-Password-2026!").status_code == 200
+
+    visible = client.get("/api/v1/customers")
+    assert visible.status_code == 200
+    assert visible.json()[0]["phone"] == "+919876543210"
+    assert client.post("/api/v1/customers", json={
+        "customer_code": "CUST-STAFF-01",
+        "name": "Unauthorized Customer",
+    }).status_code == 403
+
+
+def test_customer_phone_can_be_rotated_or_cleared_without_plaintext_storage(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    created = client.post("/api/v1/customers", json={
+        "customer_code": "CUST-ENC-02",
+        "name": "Central Diagnostics",
+        "phone": "9876543210",
+    })
+    assert created.status_code == 201, created.text
+    customer_id = created.json()["id"]
+    updated = client.patch(f"/api/v1/customers/{customer_id}", json={"phone": "+919876500001"})
+    assert updated.status_code == 200
+    assert updated.json()["phone"] == "+919876500001"
+    cleared = client.patch(f"/api/v1/customers/{customer_id}", json={"phone": None})
+    assert cleared.status_code == 200
+    assert cleared.json()["phone"] is None
+    duplicate = client.post("/api/v1/customers", json={
+        "customer_code": "CUST-ENC-02",
+        "name": "Duplicate Code",
+    })
+    assert duplicate.status_code == 409
+    invalid = client.post("/api/v1/customers", json={
+        "customer_code": "CUST-BAD",
+        "name": "Invalid Phone",
+        "phone": "not-a-phone",
+    })
+    assert invalid.status_code == 422
