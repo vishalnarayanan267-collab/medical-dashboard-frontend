@@ -88,3 +88,8 @@ For rotation, inject both the old and new key versions, set the new active versi
 When the owner reconciles an accepted import against Tally control row count and total (within ₹0.01), normalized rows are promoted transactionally into `reporting_facts`. The fact key is the invoice/receipt/purchase voucher number, or item code plus snapshot date for inventory. A later accepted import for the same key updates the existing fact rather than double-counting it. The reports API reads only these owner-reconciled facts and remains company-scoped by PostgreSQL RLS.
 
 The overview reports sales invoiced, open receivables, receipts, purchases and the latest dated inventory snapshot. Sales are grouped by invoice date; receivables are derived from the mapped outstanding amount and due date. No forecast targets, reorder thresholds, tax treatment or ledger postings are inferred. These totals remain subject to reconciliation with Tally.
+
+
+## Staff account lifecycle
+
+Owner/admin account management supports deactivation and reactivation without deleting identity or audit history. Deactivation sets the user and company membership inactive, disables the linked staff profile, revokes active sessions, and records an audit event. The owner can reactivate a staff account; the employee must sign in again. An administrator can manage staff accounts only, and users cannot deactivate their own account. The API requires CSRF validation on provisioning and status changes.
