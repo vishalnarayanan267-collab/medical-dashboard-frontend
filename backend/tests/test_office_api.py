@@ -229,6 +229,7 @@ def _create_financial_year(account):
         is_closed=False,
     )
     with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
         db.add(fy)
         db.commit()
         return fy.id
@@ -292,6 +293,7 @@ def test_csv_import_requires_mapping_validates_and_waits_for_owner_acceptance(cl
     assert "import.accepted" in [item["action"] for item in activity.json()]
 
     with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
         stored_batch = db.get(ImportBatch, __import__("uuid").UUID(batch["id"]))
         assert stored_batch.status == "accepted"
         assert db.query(ImportRow).filter(ImportRow.import_id == stored_batch.id).count() == 2
