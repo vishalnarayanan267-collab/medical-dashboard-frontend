@@ -19,7 +19,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.database import get_db
-from app.models import Company, Membership, StaffProfile, User
+from app.models import AuthRateLimit, Company, Membership, StaffProfile, User
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
@@ -27,6 +27,7 @@ TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=Fal
 
 TABLES = (
     "user_sessions",
+    "auth_rate_limits",
     "expenses",
     "reminder_drafts",
     "tasks",
@@ -238,3 +239,26 @@ def test_password_change_rotates_current_token_and_revokes_other_sessions(client
         json={"email": owner_account["email"], "password": "New-Owner-Password-2027!"},
     )
     assert new_login.status_code == 200
+
+
+
+def test_login_rate_limit_blocks_repeated_failures_and_stores_only_hashes(client, owner_account):
+    for attempt in range(5):
+        response = client.post(
+            "/api/v1/auth/login",
+            json={"email": owner_account["email"], "password": "Definitely-Wrong-Password!"},
+        )
+        assert response.status_code == 401, f"attempt={attempt + 1}, status={response.status_code}"
+    blocked = client.post(
+        "/api/v1/auth/login",
+        json={"email": owner_account["email"], "password": owner_account["password"]},
+    )
+    assert blocked.status_code == 429
+    assert int(blocked.headers["Retry-After"]) > 0
+
+    with TestingSession() as db:
+        rows = db.query(AuthRateLimit).all()
+        assert rows
+        assert all(owner_account["email"] not in row.key_hash for row in rows)
+        assert all(len(row.key_hash) == 64 for row in rows)
+        assert any(row.bucket_type == "email_ip" and row.attempts == 5 for row in rows)
