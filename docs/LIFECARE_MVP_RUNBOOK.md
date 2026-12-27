@@ -8,6 +8,7 @@ This branch connects the office dashboard to the LifeCare authentication API and
 - Do not import real customer records, bank details, Tally exports or employee personal data into CI or a public preview.
 - TallyPrime remains the accounting source of truth.
 - The dashboard currently displays illustrative sample analytics. The warning shown in the UI is intentional; those figures are not LifeCare business results.
+- The CSV Upload Center uses browser local storage, which is not encrypted. Use synthetic/sample CSVs only. Do not upload real Tally exports, customer/employee personal data, phone numbers or financial records until an approved server-side import pipeline, encryption/key management and access controls are implemented.
 - No live database, production hosting, automatic WhatsApp/SMS sending or financial transaction permissions are configured by this branch.
 
 ## Backend setup
@@ -38,6 +39,6 @@ Do not deploy this preview as a production office system until a hosting topolog
 
 ## CI verification
 
-- Backend CI uses a disposable PostgreSQL 16 service, applies all Alembic migrations, and runs unit plus authentication API integration tests.
-- Frontend CI installs the lockfile with `npm ci` and runs `npm run build`.
+- Backend CI uses a disposable PostgreSQL 16 service, applies all Alembic migrations, and runs unit plus authentication and office workflow integration tests.
+- Frontend CI installs the lockfile with `npm ci`, runs lint, and builds the production bundle.
 - CI credentials are test-only values and must never be reused outside CI.
