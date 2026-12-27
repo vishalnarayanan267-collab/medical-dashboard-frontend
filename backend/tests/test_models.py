@@ -27,6 +27,12 @@ def test_import_cannot_reference_a_financial_year_from_another_company():
     assert any(tuple(col.name for col in c.columns) == ("company_id", "financial_year_id") for c in constraints)
 
 
+def test_staff_profile_has_company_scoped_composite_key():
+    from sqlalchemy import UniqueConstraint
+    constraints = [c for c in StaffProfile.__table__.constraints if isinstance(c, UniqueConstraint)]
+    assert any(tuple(col.name for col in c.columns) == ("company_id", "id") for c in constraints)
+
+
 def test_staff_roles_are_constrained():
     role_check = next(c for c in Membership.__table__.constraints if getattr(c, "name", None) == "ck_memberships_valid_role")
     assert "owner" in str(role_check.sqltext)
