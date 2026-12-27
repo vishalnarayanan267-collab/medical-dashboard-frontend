@@ -1056,7 +1056,7 @@ function HomePage({ setSection }) {
   return <LifeCareReportingDashboard onNavigate={setSection} />;
 }
 
-function ForecastingPage({ dark }) {
+function ForecastingPage() {
   return (
     <div className="rounded-xl border border-slate-200 bg-white p-6">
       <h2 className="text-xl font-semibold text-slate-900">Forecasting is not enabled yet</h2>
@@ -1090,7 +1090,7 @@ function AIAssistantPage({ dark }) {
           </div>
           <div>
             <h2 className={`font-semibold ${textMain}`}>Business AI Assistant</h2>
-            <p className={`text-xs mt-0.5 ${textSub}`}>Ask plain-language questions about your live sales, inventory, and payments data.</p>
+            <p className={`text-xs mt-0.5 ${textSub}`}>Future read-only assistant for owner-reconciled reporting data. Not connected yet.</p>
           </div>
         </div>
 
@@ -1123,7 +1123,7 @@ function AIAssistantPage({ dark }) {
             <Send className="h-4 w-4 text-white" />
           </button>
         </div>
-        <p className={`text-xs mt-2 ${textSub}`}>Sending is disabled in this preview — no backend is connected yet.</p>
+        <p className={`text-xs mt-2 ${textSub}`}>Input is disabled. No AI provider, customer data access or backend assistant connection is active.</p>
       </div>
     </div>
   );
