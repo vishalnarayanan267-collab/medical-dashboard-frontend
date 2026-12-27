@@ -26,7 +26,7 @@ router = APIRouter(prefix="/imports", tags=["financial data imports"])
 
 
 class FinancialYearInput(BaseModel):
-    label: str = Field(pattern=r"^\d{4}-\d{2}$")
+    label: str = Field(min_length=7, max_length=7)
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 10_000
