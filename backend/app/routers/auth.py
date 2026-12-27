@@ -11,6 +11,7 @@ from ..config import get_settings
 from ..database import get_db
 from ..dependencies import Principal, get_current_principal, require_roles
 from ..models import AuditEvent, Company, Membership, StaffProfile, User, UserSession
+from ..rate_limit import check_login_limits, clear_email_ip_bucket, record_login_failure
 from ..security import create_access_token, hash_password, hash_refresh_token, new_refresh_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -86,9 +87,11 @@ def _issue_access(session: UserSession) -> str:
 
 
 @router.post("/login")
-def login(payload: LoginInput, response: Response, db: Session = Depends(get_db)):
+def login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
+    buckets = check_login_limits(db, payload.email, request)
     user = db.scalar(select(User).where(User.email_normalized == payload.email))
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
+        record_login_failure(db, buckets)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
     query = (select(Membership, Company).join(Company, Company.id == Membership.company_id)
              .where(Membership.user_id == user.id, Membership.is_active.is_(True), Company.is_active.is_(True)))
@@ -98,6 +101,7 @@ def login(payload: LoginInput, response: Response, db: Session = Depends(get_db)
     if len(memberships) != 1:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No unique active company membership is available.")
     membership, company = memberships[0]
+    clear_email_ip_bucket(db, buckets)
     session_id = uuid4()
     refresh_token = new_refresh_token(session_id)
     now = datetime.now(timezone.utc)
