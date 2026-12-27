@@ -15,6 +15,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -23,6 +24,10 @@ from ..dependencies import Principal, get_current_principal, require_roles
 from ..models import AuditEvent, FinancialYear, ImportBatch, ImportRow
 
 router = APIRouter(prefix="/imports", tags=["financial data imports"])
+
+
+class FinancialYearInput(BaseModel):
+    label: str = Field(pattern=r"^\\d{4}-\\d{2}$")
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 10_000
@@ -208,7 +213,7 @@ def list_financial_years(principal: Principal = Depends(require_roles("owner", "
 
 
 @router.post("/financial-years", status_code=status.HTTP_201_CREATED)
-def create_financial_year(payload: dict, request: Request,
+def create_financial_year(payload: FinancialYearInput, request: Request,
                           db: Session = Depends(get_db),
                           principal: Principal = Depends(require_roles("owner"))):
     label = payload.get("label") if isinstance(payload, dict) else None
