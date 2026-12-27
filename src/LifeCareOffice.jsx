@@ -8,6 +8,7 @@ import {
   getOfficeSummary,
   listOfficeExpenses,
   listOfficeStaff,
+  updateStaffAccountStatus,
   listOfficeTasks,
   provisionOfficeStaff,
   updateOfficeTask,
@@ -52,7 +53,7 @@ export default function LifeCareOffice({ identity }) {
     setError("");
     try {
       const [staffRows, taskRows, expenseRows, summaryData, activityRows] = await Promise.all([
-        listOfficeStaff(),
+        listOfficeStaff(canProvision),
         listOfficeTasks(),
         listOfficeExpenses(),
         getOfficeSummary(),
@@ -68,9 +69,24 @@ export default function LifeCareOffice({ identity }) {
     } finally {
       setLoading(false);
     }
-  }, [canAssign]);
+  }, [canAssign, canProvision]);
 
   useEffect(() => { load(); }, [load]);
+
+  const changeStaffStatus = async (person) => {
+    setError("");
+    setNotice("");
+    try {
+      const nextActive = !person.is_active;
+      const result = await updateStaffAccountStatus(person.user_id, nextActive);
+      setNotice(nextActive
+        ? "Staff account reactivated."
+        : `Staff account deactivated. ${result.revoked_sessions} active session(s) revoked.`);
+      await load();
+    } catch (err) {
+      setError(err.message || "Could not update this staff account.");
+    }
+  };
 
   const submitPassword = async (event) => {
     event.preventDefault();
@@ -358,7 +374,10 @@ export default function LifeCareOffice({ identity }) {
             {staff.map((person) => (
               <div key={person.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div><p className="text-sm font-medium text-slate-800">{person.full_name}</p><p className="text-xs text-slate-500">{person.employee_code} · {person.designation}</p></div>
-                <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600">Active</span>
+                <div className="flex items-center gap-2">
+                  <span className={person.is_active ? "rounded-full bg-green-50 px-2.5 py-1 text-xs text-green-700" : "rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-500"}>{person.is_active ? "Active" : "Inactive"}</span>
+                  {canProvision && <button type="button" onClick={() => changeStaffStatus(person)} className={person.is_active ? "rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50" : "rounded-lg border border-green-200 px-3 py-1.5 text-xs font-semibold text-green-700 hover:bg-green-50"}>{person.is_active ? "Deactivate" : "Reactivate"}</button>}
+                </div>
               </div>
             ))}
           </div>
