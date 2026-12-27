@@ -113,7 +113,9 @@ def list_staff(include_inactive: bool = False, principal: Principal = Depends(ge
     query = select(StaffProfile).where(
         StaffProfile.company_id == principal.company.id,
     ).order_by(StaffProfile.full_name)
-    if not include_inactive or principal.membership.role == "staff":
+    if principal.membership.role not in ("owner", "admin"):
+        include_inactive = False
+    if not include_inactive:
         query = query.where(StaffProfile.is_active.is_(True))
     if principal.membership.role == "staff":
         query = query.where(StaffProfile.user_id == principal.user.id)
