@@ -186,3 +186,14 @@ export function getInventoryReport(financialYearId) {
   const query = financialYearId ? `?financial_year_id=${encodeURIComponent(financialYearId)}` : "";
   return request(`/reports/inventory${query}`);
 }
+
+export function reconcileImportBatch(batchId, controlRowCount, controlTotal, note) {
+  return request(`/imports/${batchId}/reconcile`, {
+    method: "POST",
+    body: {
+      control_row_count: Number(controlRowCount),
+      control_total: controlTotal,
+      note: note || null,
+    },
+  });
+}
