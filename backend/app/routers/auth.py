@@ -86,9 +86,10 @@ def login(payload: LoginInput, response: Response, db: Session = Depends(get_db)
     if len(memberships) != 1:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No unique active company membership is available.")
     membership, company = memberships[0]
-    refresh_token = new_refresh_token()
+    session_id = uuid4()
+    refresh_token = new_refresh_token(session_id)
     now = datetime.now(timezone.utc)
-    session = UserSession(user_id=user.id, company_id=company.id, membership_id=membership.id,
+    session = UserSession(id=session_id, user_id=user.id, company_id=company.id, membership_id=membership.id,
                           refresh_token_hash=hash_refresh_token(refresh_token),
                           expires_at=now + timedelta(days=settings.refresh_token_days), last_used_at=now)
     db.add(session)
@@ -131,7 +132,7 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
         db.commit()
         _clear_auth_cookies(response)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account access is inactive.")
-    rotated = new_refresh_token()
+    rotated = new_refresh_token(session.id)
     session.refresh_token_hash, session.last_used_at = hash_refresh_token(rotated), now
     db.commit()
     _set_auth_cookies(response, _issue_access(session), rotated)
