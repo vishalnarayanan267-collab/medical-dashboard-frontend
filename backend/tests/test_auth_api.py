@@ -1,0 +1,188 @@
+"""PostgreSQL-backed authentication API integration tests.
+
+These tests run only when TEST_DATABASE_URL points at a disposable database.
+CI creates an isolated PostgreSQL service and applies Alembic migrations first.
+Never point TEST_DATABASE_URL at a production or real-business database.
+"""
+import os
+import uuid
+
+import pytest
+
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+if not TEST_DATABASE_URL:
+    pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL API integration tests.", allow_module_level=True)
+
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine, text
+from sqlalchemy.orm import sessionmaker
+
+from app.main import app
+from app.database import get_db
+from app.models import Company, Membership, StaffProfile, User
+from app.security import hash_password
+
+engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+TABLES = (
+    "user_sessions",
+    "reminder_drafts",
+    "tasks",
+    "audit_events",
+    "import_rows",
+    "imports",
+    "customers",
+    "financial_years",
+    "staff_profiles",
+    "memberships",
+    "users",
+    "companies",
+)
+
+
+def override_get_db():
+    db = TestingSession()
+    try:
+        yield db
+    finally:
+        db.close()
+
+
+app.dependency_overrides[get_db] = override_get_db
+
+
+@pytest.fixture(autouse=True)
+def clean_database():
+    # A disposable CI database is used; TRUNCATE CASCADE prevents state leaking
+    # between API tests while retaining the schema installed by Alembic.
+    table_sql = ", ".join(f'"{name}"' for name in TABLES)
+    with engine.begin() as connection:
+        connection.execute(text(f"TRUNCATE TABLE {table_sql} RESTART IDENTITY CASCADE"))
+    yield
+
+
+@pytest.fixture
+def owner_account():
+    company = Company(name="LifeCare Test", slug="lifecare-test", is_active=True)
+    user = User(
+        email_normalized="owner@example.test",
+        password_hash=hash_password("Test-Owner-Password-2026!"),
+        display_name="Test Owner",
+        is_active=True,
+        is_owner=True,
+    )
+    with TestingSession() as db:
+        db.add_all([company, user])
+        db.flush()
+        membership = Membership(
+            user_id=user.id,
+            company_id=company.id,
+            role="owner",
+            is_active=True,
+        )
+        db.add(membership)
+        db.commit()
+        return {
+            "company_id": company.id,
+            "user_id": user.id,
+            "email": user.email_normalized,
+            "password": "Test-Owner-Password-2026!",
+        }
+
+
+@pytest.fixture
+def client():
+    with TestClient(app) as test_client:
+        yield test_client
+
+
+def login(client, account):
+    return client.post(
+        "/api/v1/auth/login",
+        json={"email": account["email"], "password": account["password"]},
+    )
+
+
+def csrf_header(client):
+    token = client.cookies.get("lifecare_csrf")
+    assert token, "The login flow must issue a readable CSRF cookie."
+    return {"X-CSRF-Token": token}
+
+
+def test_login_rejects_wrong_password_and_unknown_user(client, owner_account):
+    wrong_password = client.post(
+        "/api/v1/auth/login",
+        json={"email": owner_account["email"], "password": "incorrect-password"},
+    )
+    unknown_user = client.post(
+        "/api/v1/auth/login",
+        json={"email": "unknown@example.test", "password": "incorrect-password"},
+    )
+    assert wrong_password.status_code == 401
+    assert unknown_user.status_code == 401
+    assert wrong_password.json() == unknown_user.json()
+
+
+def test_login_sets_http_only_session_cookies_and_me_returns_identity(client, owner_account):
+    response = login(client, owner_account)
+    assert response.status_code == 200
+    assert response.json()["authenticated"] is True
+    assert "httponly" in response.headers.get("set-cookie", "").lower()
+
+    identity = client.get("/api/v1/auth/me")
+    assert identity.status_code == 200
+    assert identity.json()["email"] == owner_account["email"]
+    assert identity.json()["role"] == "owner"
+    assert identity.json()["company"] == "LifeCare Test"
+
+
+def test_refresh_rotates_token_and_replay_revokes_session(client, owner_account):
+    assert login(client, owner_account).status_code == 200
+    old_refresh = client.cookies.get("lifecare_refresh")
+    assert old_refresh
+
+    refreshed = client.post("/api/v1/auth/refresh", headers=csrf_header(client))
+    assert refreshed.status_code == 200
+    new_refresh = client.cookies.get("lifecare_refresh")
+    assert new_refresh and new_refresh != old_refresh
+
+    # Replaying the previous token must revoke the whole session.
+    client.cookies.set("lifecare_refresh", old_refresh, domain="testserver", path="/api/v1/auth")
+    replay = client.post("/api/v1/auth/refresh", headers=csrf_header(client))
+    assert replay.status_code == 401
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_refresh_and_logout_require_csrf(client, owner_account):
+    assert login(client, owner_account).status_code == 200
+    assert client.post("/api/v1/auth/refresh").status_code == 403
+    assert client.post("/api/v1/auth/logout").status_code == 403
+
+    logged_out = client.post("/api/v1/auth/logout", headers=csrf_header(client))
+    assert logged_out.status_code == 204
+    assert client.get("/api/v1/auth/me").status_code == 401
+
+
+def test_owner_can_provision_staff_with_linked_profile(client, owner_account):
+    assert login(client, owner_account).status_code == 200
+    response = client.post(
+        "/api/v1/auth/users",
+        json={
+            "email": "staff@example.test",
+            "display_name": "Test Staff",
+            "initial_password": "Staff-Initial-Password-2026!",
+            "role": "staff",
+            "employee_code": "LC-TEST-01",
+            "designation": "Office Assistant",
+        },
+    )
+    assert response.status_code == 201
+    assert response.json()["created"] is True
+    assert response.json()["staff_profile_id"]
+
+    with TestingSession() as db:
+        profile = db.get(StaffProfile, uuid.UUID(response.json()["staff_profile_id"]))
+        assert profile is not None
+        assert profile.user_id is not None
+        assert profile.company_id == owner_account["company_id"]
