@@ -238,9 +238,9 @@ def test_csv_import_requires_mapping_validates_and_waits_for_owner_acceptance(cl
     assert sign_in(client, account["email"], account["password"]).status_code == 200
     fy_id = _create_financial_year(account)
     csv_bytes = (
-        "Voucher No,Voucher Date,Ledger Code,Net Total,Pending Amount\\n"
-        "INV-001,2026-12-01,CUST-01,12500.00,2500.00\\n"
-        "INV-002,2026-12-02,CUST-02,8500.00,0.00\\n"
+        "Voucher No,Voucher Date,Ledger Code,Net Total,Pending Amount\n"
+        "INV-001,2026-12-01,CUST-01,12500.00,2500.00\n"
+        "INV-002,2026-12-02,CUST-02,8500.00,0.00\n"
     ).encode()
     mapping = {
         "invoice_number": "Voucher No",
@@ -301,8 +301,8 @@ def test_csv_import_invalid_rows_fail_closed_and_owner_can_reject(client, accoun
     assert sign_in(client, account["email"], account["password"]).status_code == 200
     fy_id = _create_financial_year(account)
     csv_bytes = (
-        "Invoice,Date,Customer,Total,Outstanding\\n"
-        "INV-001,2026-12-01,CUST-01,100.00,150.00\\n"
+        "Invoice,Date,Customer,Total,Outstanding\n"
+        "INV-001,2026-12-01,CUST-01,100.00,150.00\n"
     ).encode()
     mapping = {
         "invoice_number": "Invoice",
