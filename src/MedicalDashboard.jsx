@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import Papa from "papaparse";
 import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
 import { loginWithPassword, getCurrentUser, logoutSession } from "./lib/lifecareApi.js";
+import LifeCareOffice from "./LifeCareOffice.jsx";
 import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
@@ -258,6 +259,7 @@ const NAV_ITEMS = [
   { key: "payments", label: "Payments", icon: CreditCard },
   { key: "forecasting", label: "Forecasting", icon: Activity },
   { key: "ai", label: "AI Assistant", icon: Bot },
+  { key: "staff", label: "Team & Tasks", icon: ClipboardList },
 ];
 const NAV_FOOTER = [
   { key: "settings", label: "Settings", icon: Settings },
@@ -1834,6 +1836,7 @@ export default function App() {
     if (section === "ai") return <AIAssistantPage dark={dark} />;
     if (section === "customers") return <CustomersPage />;
     if (section === "payments") return <PaymentsPage />;
+    if (section === "staff") return <LifeCareOffice identity={identity} />;
     const r = ROADMAP[section];
     if (r) return <ComingSoon icon={r.icon} title={r.title} description={r.description} bullets={r.bullets} dark={dark} />;
     return null;
