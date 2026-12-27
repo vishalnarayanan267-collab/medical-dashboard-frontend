@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..database import get_db
 from ..dependencies import Principal, get_current_principal, require_roles
-from ..models import Company, Membership, StaffProfile, User, UserSession
+from ..models import AuditEvent, Company, Membership, StaffProfile, User, UserSession
 from ..security import create_access_token, hash_password, hash_refresh_token, new_refresh_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
