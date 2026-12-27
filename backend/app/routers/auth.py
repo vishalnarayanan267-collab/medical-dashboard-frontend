@@ -42,6 +42,10 @@ class PasswordChangeInput(BaseModel):
         return value
 
 
+class UserStatusInput(BaseModel):
+    is_active: bool
+
+
 class ProvisionUserInput(BaseModel):
     email: str = Field(min_length=4, max_length=254)
     display_name: str = Field(min_length=2, max_length=160)
@@ -224,8 +228,9 @@ def change_password(payload: PasswordChangeInput, request: Request, response: Re
     return {"changed": True, "other_sessions_revoked": len(other_sessions)}
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
-def provision_user(payload: ProvisionUserInput, db: Session = Depends(get_db),
+def provision_user(payload: ProvisionUserInput, request: Request, db: Session = Depends(get_db),
                    principal: Principal = Depends(require_roles("owner", "admin"))):
+    _require_csrf(request)
     if principal.membership.role == "admin" and payload.role != "staff":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrators may provision staff accounts only.")
     if db.scalar(select(User.id).where(User.email_normalized == payload.email)) is not None:
@@ -249,3 +254,59 @@ def provision_user(payload: ProvisionUserInput, db: Session = Depends(get_db),
         profile_id = str(profile.id)
     db.commit()
     return {"created": True, "user_id": str(user.id), "role": payload.role, "staff_profile_id": profile_id}
+
+
+@router.patch("/users/{user_id}/status")
+def update_user_status(user_id: UUID, payload: UserStatusInput, request: Request,
+                       db: Session = Depends(get_db),
+                       principal: Principal = Depends(require_roles("owner", "admin"))):
+    _require_csrf(request)
+    if user_id == principal.user.id:
+        raise HTTPException(status_code=409, detail="You cannot deactivate or reactivate your own account.")
+    user = db.get(User, user_id)
+    if user is None or user.is_owner:
+        raise HTTPException(status_code=404, detail="Managed user account not found.")
+    membership = db.scalar(select(Membership).where(
+        Membership.user_id == user_id,
+        Membership.company_id == principal.company.id,
+    ).with_for_update())
+    if membership is None:
+        raise HTTPException(status_code=404, detail="User is not a member of this company.")
+    if principal.membership.role == "admin" and membership.role != "staff":
+        raise HTTPException(status_code=403, detail="Administrators may manage staff accounts only.")
+
+    now = datetime.now(timezone.utc)
+    user.is_active = payload.is_active
+    membership.is_active = payload.is_active
+    profile = db.scalar(select(StaffProfile).where(
+        StaffProfile.company_id == principal.company.id,
+        StaffProfile.user_id == user_id,
+    ).with_for_update())
+    if profile is not None:
+        profile.is_active = payload.is_active
+
+    revoked_count = 0
+    if not payload.is_active:
+        sessions = db.scalars(select(UserSession).where(
+            UserSession.user_id == user_id,
+            UserSession.company_id == principal.company.id,
+            UserSession.revoked_at.is_(None),
+        ).with_for_update()).all()
+        for session in sessions:
+            session.revoked_at = now
+        revoked_count = len(sessions)
+
+    action = "user.reactivated" if payload.is_active else "user.deactivated"
+    db.add(AuditEvent(
+        company_id=principal.company.id,
+        actor_user_id=principal.user.id,
+        action=action,
+        resource_type="user",
+        resource_id=str(user_id),
+        outcome="success",
+        request_id=request.headers.get("X-Request-ID") or str(uuid4()),
+        metadata_json={"role": membership.role, "revoked_sessions": revoked_count},
+    ))
+    db.commit()
+    return {"updated": True, "user_id": str(user_id), "is_active": payload.is_active,
+            "revoked_sessions": revoked_count}
