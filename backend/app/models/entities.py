@@ -126,6 +126,7 @@ class ImportBatch(Base):
         UniqueConstraint("company_id", "report_type", "financial_year_id", "file_sha256"),
         ForeignKeyConstraint(["company_id", "financial_year_id"], ["financial_years.company_id", "financial_years.id"], ondelete="RESTRICT"),
         CheckConstraint("status in ('uploaded', 'validated', 'accepted', 'rejected', 'failed')", name="valid_status"),
+        CheckConstraint("reconciliation_status in ('pending', 'matched', 'mismatch')", name="valid_reconciliation_status"),
         CheckConstraint("length(file_sha256) = 64", name="sha256_length"),
         Index("ix_imports_company_status", "company_id", "status"),
     )
