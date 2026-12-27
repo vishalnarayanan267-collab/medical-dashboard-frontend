@@ -641,3 +641,37 @@ def test_mismatched_tally_control_total_does_not_promote_reporting_facts(client,
     assert matched.status_code == 200
     assert matched.json()["reconciliation_status"] == "matched"
     assert matched.json()["promoted_count"] == 1
+
+
+def test_failed_import_can_be_retried_with_corrected_column_mapping(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    csv_bytes = (
+        "Invoice,Date,Party,Total,Balance\n"
+        "INV-RETRY,2026-12-01,C-01,500.00,0.00\n"
+    ).encode()
+    base_data = {"report_type": "sales_invoices", "financial_year_id": str(fy_id)}
+    wrong_mapping = {
+        "invoice_number": "Wrong Header", "invoice_date": "Date", "customer_code": "Party",
+        "total_amount": "Total", "outstanding_amount": "Balance",
+    }
+    failed = client.post(
+        "/api/v1/imports/upload",
+        data={**base_data, "column_mapping": __import__("json").dumps(wrong_mapping)},
+        files={"file": ("retry.csv", csv_bytes, "text/csv")},
+    )
+    assert failed.status_code == 201
+    assert failed.json()["status"] == "failed"
+
+    correct_mapping = {
+        "invoice_number": "Invoice", "invoice_date": "Date", "customer_code": "Party",
+        "total_amount": "Total", "outstanding_amount": "Balance",
+    }
+    retried = client.post(
+        "/api/v1/imports/upload",
+        data={**base_data, "column_mapping": __import__("json").dumps(correct_mapping)},
+        files={"file": ("retry.csv", csv_bytes, "text/csv")},
+    )
+    assert retried.status_code == 201, retried.text
+    assert retried.json()["id"] == failed.json()["id"]
+    assert retried.json()["status"] == "validated"
