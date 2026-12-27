@@ -1,32 +1,24 @@
+from uuid import uuid4
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from uuid import uuid4
 from .config import get_settings
 from .database import check_database
+from .routers.auth import router as auth_router
 
 settings = get_settings()
+app = FastAPI(title=settings.app_name, version="0.2.0",
+              docs_url="/docs" if settings.app_env != "production" else None,
+              redoc_url=None,
+              openapi_url="/openapi.json" if settings.app_env != "production" else None)
 
-app = FastAPI(
-    title=settings.app_name,
-    version="0.1.0",
-    docs_url="/docs" if settings.app_env != "production" else None,
-    redoc_url=None,
-    openapi_url="/openapi.json" if settings.app_env != "production" else None,
-)
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_allowed_origins,
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
-    expose_headers=["X-Request-ID"],
-)
+app.add_middleware(CORSMiddleware, allow_origins=settings.cors_allowed_origins,
+                   allow_credentials=True, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+                   allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-CSRF-Token"],
+                   expose_headers=["X-Request-ID"])
 
 
 @app.middleware("http")
 async def security_response_headers(request, call_next):
-    # Generate a server-owned correlation ID; never reflect an untrusted header.
     request_id = str(uuid4())
     response = await call_next(request)
     response.headers["X-Request-ID"] = request_id
@@ -36,9 +28,11 @@ async def security_response_headers(request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cache-Control"] = "no-store"
     if settings.app_env.lower() == "production":
-        # Production must terminate TLS before requests reach this service.
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
+
+
+app.include_router(auth_router, prefix=settings.api_prefix)
 
 
 @app.get(f"{settings.api_prefix}/health", tags=["operations"])
