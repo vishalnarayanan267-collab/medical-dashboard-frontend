@@ -98,10 +98,14 @@ def client():
 
 
 def login(client, account):
-    return client.post(
+    response = client.post(
         "/api/v1/auth/login",
         json={"email": account["email"], "password": account["password"]},
     )
+    token = client.cookies.get("lifecare_csrf")
+    if token:
+        client.headers.update({"X-CSRF-Token": token})
+    return response
 
 
 def csrf_header(client):
