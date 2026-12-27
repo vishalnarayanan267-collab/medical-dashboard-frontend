@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Papa from "papaparse";
 import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
+import { loginWithPassword, getCurrentUser, logoutSession } from "./lib/lifecareApi.js";
 import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
@@ -23,7 +24,7 @@ import {
 /*  MOCK DATA                                                          */
 /* ------------------------------------------------------------------ */
 
-const fmt = (n) => "$" + n.toLocaleString("en-US");
+const fmt = (n) => "₹" + n.toLocaleString("en-IN");
 const fmtK = (n) => (n >= 1000 ? (n / 1000).toFixed(1) + "K" : n);
 
 const revenueTrend = [
@@ -246,7 +247,7 @@ function computeDataQuality(allRows, columns) {
 }
 
 const fmtCurrency0 = (n) => fmt(Math.round(n));
-const fmtStat = (v, kind) => (kind === "currency" ? fmt(Math.round(v)) : kind === "percent" ? `${v}%` : v.toLocaleString("en-US"));
+const fmtStat = (v, kind) => (kind === "currency" ? fmt(Math.round(v)) : kind === "percent" ? `${v}%` : v.toLocaleString("en-IN"));
 
 const NAV_ITEMS = [
   { key: "home", label: "Dashboard", icon: LayoutDashboard },
@@ -267,7 +268,7 @@ const NAV_FOOTER = [
 // shape KpiCard expects — keeps KpiCard itself dumb and reusable.
 const kpiCardItem = (k) => ({
   label: k.label,
-  value: k.kind === "currency" ? fmt(k.value) : k.kind === "percent" ? `${k.value}%` : k.value.toLocaleString("en-US"),
+  value: k.kind === "currency" ? fmt(k.value) : k.kind === "percent" ? `${k.value}%` : k.value.toLocaleString("en-IN"),
   delta: `${k.delta > 0 ? "+" : ""}${k.delta}${k.deltaIsCount ? "" : "%"}`,
   up: k.up,
   icon: k.icon,
@@ -383,10 +384,10 @@ function DataQualityCard({ quality, datasetLabel, dark }) {
   const empty = quality.totalRecords === 0;
 
   const tiles = [
-    { label: "Missing Values", value: empty ? "—" : quality.missingValues.toLocaleString("en-US"), icon: AlertTriangle },
-    { label: "Duplicate Rows", value: empty ? "—" : quality.duplicateRows.toLocaleString("en-US"), icon: Copy },
-    { label: "Total Records", value: empty ? "—" : quality.totalRecords.toLocaleString("en-US"), icon: Database },
-    { label: "Total Columns", value: empty ? "—" : quality.totalColumns.toLocaleString("en-US"), icon: Layers },
+    { label: "Missing Values", value: empty ? "—" : quality.missingValues.toLocaleString("en-IN"), icon: AlertTriangle },
+    { label: "Duplicate Rows", value: empty ? "—" : quality.duplicateRows.toLocaleString("en-IN"), icon: Copy },
+    { label: "Total Records", value: empty ? "—" : quality.totalRecords.toLocaleString("en-IN"), icon: Database },
+    { label: "Total Columns", value: empty ? "—" : quality.totalColumns.toLocaleString("en-IN"), icon: Layers },
   ];
 
   return (
@@ -415,7 +416,7 @@ function DataQualityCard({ quality, datasetLabel, dark }) {
       {empty ? (
         <p className={`text-xs mt-4 ${textSub}`}>No file uploaded yet for this dataset — upload a CSV to see live quality metrics.</p>
       ) : (
-        <p className={`text-xs mt-4 ${textSub}`}>Memory usage ≈ {quality.memoryUsageKb.toLocaleString("en-US")} KB</p>
+        <p className={`text-xs mt-4 ${textSub}`}>Memory usage ≈ {quality.memoryUsageKb.toLocaleString("en-IN")} KB</p>
       )}
     </div>
   );
@@ -542,7 +543,7 @@ function LandingPage({ onLogin }) {
             <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center">
               <Stethoscope className="h-5 w-5 text-white" />
             </div>
-            <span className="font-semibold text-lg tracking-tight">MediPulse<span className="text-blue-600">BI</span></span>
+            <span className="font-semibold text-lg tracking-tight">LifeCare <span className="text-blue-600">Office</span></span>
           </div>
           <nav className="hidden md:flex items-center gap-8 text-sm font-medium text-slate-600">
             <a href="#features" className="hover:text-slate-900">Features</a>
@@ -763,7 +764,7 @@ function LandingPage({ onLogin }) {
               <div className="h-8 w-8 rounded-lg bg-blue-600 flex items-center justify-center">
                 <Stethoscope className="h-4 w-4 text-white" />
               </div>
-              <span className="font-semibold text-white">MediPulse<span className="text-blue-500">BI</span></span>
+              <span className="font-semibold text-white">LifeCare <span className="text-blue-500">Office</span></span>
             </div>
             <p className="text-sm mt-4 max-w-xs">Business intelligence built for medical distributors — sales, inventory, pricing, and forecasting in one dashboard.</p>
             <div className="mt-5">
@@ -805,7 +806,7 @@ function LandingPage({ onLogin }) {
           </div>
         </div>
         <div className="max-w-7xl mx-auto px-6 mt-12 pt-6 border-t border-slate-800 text-xs flex flex-col sm:flex-row justify-between gap-3">
-          <span>© 2026 MediPulseBI. All rights reserved.</span>
+          <span>© 2026 LifeCare Office. All rights reserved.</span>
           <span>Made for medical distribution teams.</span>
         </div>
       </footer>
@@ -817,14 +818,14 @@ function LandingPage({ onLogin }) {
 /*  LOGIN PAGE                                                         */
 /* ------------------------------------------------------------------ */
 
-function LoginPage({ onSuccess, onBack }) {
+function LoginPage({ onSuccess }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
-  const [remember, setRemember] = useState(true);
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState(false);
+  const [serverError, setServerError] = useState("");
 
   const validate = () => {
     const e = {};
@@ -833,23 +834,24 @@ function LoginPage({ onSuccess, onBack }) {
     return e;
   };
 
-  const handleSubmit = (ev) => {
+  const handleSubmit = async (ev) => {
     ev.preventDefault();
     const e = validate();
     setErrors(e);
+    setServerError("");
     if (Object.keys(e).length > 0) return;
     setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
+    setSuccess(false);
+    try {
+      await loginWithPassword(email.trim(), password);
+      const identity = await getCurrentUser();
       setSuccess(true);
-      setTimeout(onSuccess, 500);
-    }, 1100);
-  };
-
-  const fillDemo = () => {
-    setEmail("demo@medipulsebi.io");
-    setPassword("demo1234");
-    setErrors({});
+      onSuccess(identity);
+    } catch (error) {
+      setServerError(error.message || "Unable to sign in. Check your details and try again.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -862,7 +864,7 @@ function LoginPage({ onSuccess, onBack }) {
           <div className="h-9 w-9 rounded-xl bg-white/15 backdrop-blur flex items-center justify-center">
             <Stethoscope className="h-5 w-5 text-white" />
           </div>
-          <span className="font-semibold text-lg">MediPulseBI</span>
+          <span className="font-semibold text-lg">LifeCare Office</span>
         </div>
         <div className="relative">
           <div className="h-16 w-16 rounded-2xl bg-white/10 backdrop-blur flex items-center justify-center mb-6">
@@ -871,42 +873,26 @@ function LoginPage({ onSuccess, onBack }) {
           <h2 className="text-3xl font-bold leading-tight max-w-md">Welcome back. Your inventory doesn't manage itself — but your dashboard does.</h2>
           <p className="text-blue-100 mt-4 max-w-sm">Sales, stock, pricing, and demand forecasting for your entire distribution network, updated in real time.</p>
           <div className="flex items-center gap-6 mt-8 text-sm text-blue-100">
-            <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> SOC 2 aligned</span>
-            <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> 99.95% uptime</span>
+            <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> Company-managed accounts</span>
+            <span className="flex items-center gap-1.5"><CheckCircle2 className="h-4 w-4" /> Session-checked access</span>
           </div>
         </div>
-        <p className="relative text-xs text-blue-200">© 2026 MediPulseBI · Trusted by 500+ medical distributors</p>
+        <p className="relative text-xs text-blue-200">LifeCare Medical Agency · Internal office workspace</p>
       </div>
 
       {/* RIGHT */}
       <div className="flex items-center justify-center p-6 sm:p-12">
         <div className="w-full max-w-sm">
-          <button onClick={onBack} className="lg:hidden flex items-center gap-2 mb-8 text-slate-500 text-sm">
-            <ChevronLeft className="h-4 w-4" /> Back
-          </button>
           <div className="flex items-center gap-2 mb-8">
             <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center">
               <Stethoscope className="h-5 w-5 text-white" />
             </div>
-            <span className="font-semibold text-lg text-slate-800">MediPulseBI</span>
+            <span className="font-semibold text-lg text-slate-800">LifeCare Office</span>
           </div>
           <h1 className="text-2xl font-bold text-slate-900">Log in to your account</h1>
           <p className="text-sm text-slate-500 mt-1.5">Enter your details to access the dashboard.</p>
 
-          <div className="grid grid-cols-2 gap-3 mt-6">
-            <button type="button" className="flex items-center justify-center gap-2 border border-slate-300 rounded-xl py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors">
-              <svg className="h-4 w-4" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.99.66-2.25 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.85A11 11 0 0 0 12 23z"/><path fill="#FBBC05" d="M5.84 14.09A6.6 6.6 0 0 1 5.5 12c0-.73.13-1.43.34-2.09V7.06H2.18A11 11 0 0 0 1 12c0 1.77.43 3.45 1.18 4.94z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1A11 11 0 0 0 2.18 7.06l3.66 2.85C6.71 7.31 9.14 5.38 12 5.38z"/></svg>
-              Google
-            </button>
-            <button type="button" className="flex items-center justify-center gap-2 border border-slate-300 rounded-xl py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-50 transition-colors">
-              <svg className="h-4 w-4" viewBox="0 0 23 23"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>
-              Microsoft
-            </button>
-          </div>
-          <div className="flex items-center gap-3 my-6">
-            <div className="h-px bg-slate-200 flex-1" /><span className="text-xs text-slate-400">OR</span><div className="h-px bg-slate-200 flex-1" />
-          </div>
-
+          <p className="text-xs text-slate-500 mt-6">Use the account issued by your LifeCare administrator.</p>
           <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
               <label className="text-sm font-medium text-slate-700">Email</label>
@@ -919,7 +905,7 @@ function LoginPage({ onSuccess, onBack }) {
             <div>
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium text-slate-700">Password</label>
-                <a href="#" className="text-xs font-medium text-blue-600 hover:text-blue-700">Forgot password?</a>
+                <span className="text-xs text-slate-500">Password recovery is not enabled; contact the account owner.</span>
               </div>
               <div className={`mt-1.5 flex items-center gap-2 rounded-xl border px-3 py-2.5 ${errors.password ? "border-red-400" : "border-slate-300"} focus-within:ring-2 focus-within:ring-blue-500 focus-within:border-blue-500`}>
                 <Lock className="h-4 w-4 text-slate-400" />
@@ -930,18 +916,12 @@ function LoginPage({ onSuccess, onBack }) {
               </div>
               {errors.password && <p className="text-xs text-red-600 mt-1">{errors.password}</p>}
             </div>
-            <label className="flex items-center gap-2 text-sm text-slate-600">
-              <input type="checkbox" checked={remember} onChange={() => setRemember(!remember)} className="rounded border-slate-300 text-blue-600 focus:ring-blue-500" />
-              Remember me for 30 days
-            </label>
             <button type="submit" disabled={loading} className={`w-full py-2.5 rounded-xl text-sm font-semibold text-white transition-colors flex items-center justify-center gap-2 ${success ? "bg-green-600" : "bg-blue-600 hover:bg-blue-700"} disabled:opacity-80`}>
               {loading ? (<><RefreshCw className="h-4 w-4 animate-spin" /> Signing in...</>) : success ? (<><CheckCircle2 className="h-4 w-4" /> Success — redirecting</>) : "Log in"}
             </button>
-            <button type="button" onClick={fillDemo} className="w-full text-xs font-medium text-blue-600 hover:text-blue-700 py-1">
-              Use demo credentials
-            </button>
+            {serverError && <p role="alert" className="text-sm text-red-600 rounded-lg bg-red-50 px-3 py-2">{serverError}</p>}
           </form>
-          <p className="text-center text-sm text-slate-500 mt-6">Don't have an account? <a href="#" className="text-blue-600 font-medium">Start a free trial</a></p>
+          <p className="text-center text-sm text-slate-500 mt-6">New staff? Ask your LifeCare administrator to create your account.</p>
         </div>
       </div>
     </div>
@@ -974,10 +954,10 @@ function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, set
       {mobileOpen && <div className="fixed inset-0 bg-black/40 z-40 md:hidden" onClick={() => setMobileOpen(false)} />}
       <aside className={`fixed z-50 md:z-30 top-0 left-0 h-full ${width} ${base} border-r flex flex-col transition-all duration-200 ${mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}`}>
         <div className={`h-16 flex items-center gap-2 px-4 border-b ${dark ? "border-slate-800" : "border-slate-200"}`}>
-          <div className="h-9 w-9 rounded-xl bg-blue-600 flex items-center justify-center shrink-0">
+          <div className="h-9 w-9 rounded-xl bg-blue-700 flex items-center justify-center shrink-0">
             <Stethoscope className="h-5 w-5 text-white" />
           </div>
-          {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>MediPulse<span className="text-blue-500">BI</span></span>}
+          {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>LifeCare <span className="text-blue-500">Office</span></span>}
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
           {NAV_ITEMS.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
@@ -996,11 +976,11 @@ function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, set
   );
 }
 
-function Navbar({ collapsed, dark, setDark, setMobileOpen, section }) {
+function Navbar({ collapsed, dark, setDark, setMobileOpen, section, identity }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const title = [...NAV_ITEMS, ...NAV_FOOTER].find((n) => n.key === section)?.label || "Dashboard";
-  const today = new Date().toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const today = new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
 
   const notifications = [
     { text: "Infusion Pump stock fell below reorder level", time: "12m ago", type: "warning" },
@@ -1054,14 +1034,14 @@ function Navbar({ collapsed, dark, setDark, setMobileOpen, section }) {
         </div>
         <div className="relative">
           <button onClick={() => { setProfileOpen(!profileOpen); setNotifOpen(false); }} className="flex items-center gap-2 pl-1">
-            <div className="h-8 w-8 rounded-full bg-blue-600 text-white text-xs font-semibold flex items-center justify-center">SK</div>
+            <div className="h-8 w-8 rounded-full bg-blue-600 text-white text-xs font-semibold flex items-center justify-center">{(identity?.display_name || "User").split(/\\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()}</div>
             <ChevronDown className={`h-3.5 w-3.5 hidden sm:block ${dark ? "text-slate-400" : "text-slate-400"}`} />
           </button>
           {profileOpen && (
             <div className={`absolute right-0 mt-2 w-48 rounded-xl border shadow-lg overflow-hidden text-sm ${dark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"}`}>
               <div className={`px-4 py-3 border-b ${dark ? "border-slate-700" : "border-slate-100"}`}>
-                <p className="font-medium">Sanjay Kumar</p>
-                <p className="text-xs text-slate-400">Operations Manager</p>
+                <p className="font-medium">Office member</p>
+                <p className="text-xs text-slate-400">LifeCare Medical Agency</p>
               </div>
               <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><Settings className="h-4 w-4" /> Settings</button>
               <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 text-red-500 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><LogOut className="h-4 w-4" /> Logout</button>
@@ -1093,7 +1073,7 @@ function HomePage({ dark, setSection }) {
   return (
     <div className="space-y-6">
       <LifeCareOverview />
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">The legacy charts and KPI cards below are demonstration data. Use the Life Care imported-data panel above and the Tally-backed Sales, Inventory, Customers and Payments pages for imported figures.</div>
+      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">PREVIEW DATA ONLY — sample charts are illustrative, not LifeCare accounts. Use the imported-data panel and reconcile all figures with TallyPrime. This preview is not protected for real office data.</div>
       {/* Executive KPIs — legacy demonstration data, not live company figures */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {PRIMARY_KPIS.map((k) => <KpiCard key={k.label} item={k} dark={dark} />)}
@@ -1592,8 +1572,8 @@ const importActive = () => setActive({ status: "imported" });
               <p className={`text-xs mt-1 ${textSub}`}>{d.description}</p>
               <p className={`text-xs mt-2 ${textSub}`}>
                 {session?.status === "imported"
-                  ? `${session.rowCount.toLocaleString("en-US")} rows · just now`
-                  : d.lastUpload ? `${d.rows.toLocaleString("en-US")} rows · ${d.lastUpload}` : "No file uploaded yet"}
+                  ? `${session.rowCount.toLocaleString("en-IN")} rows · just now`
+                  : d.lastUpload ? `${d.rows.toLocaleString("en-IN")} rows · ${d.lastUpload}` : "No file uploaded yet"}
               </p>
             </button>
           );
@@ -1636,7 +1616,7 @@ const importActive = () => setActive({ status: "imported" });
                   <p className={`text-sm font-medium ${textMain}`}>{activeUpload.fileName}</p>
                   <p className={`text-xs ${textSub}`}>
                     {activeUpload.columns?.length || 0} columns detected
-                    {activeUpload.status !== "parsing" && activeUpload.rowCount != null && ` · ${activeUpload.rowCount.toLocaleString("en-US")} rows`}
+                    {activeUpload.status !== "parsing" && activeUpload.rowCount != null && ` · ${activeUpload.rowCount.toLocaleString("en-IN")} rows`}
                   </p>
                 </div>
               </div>
@@ -1666,7 +1646,7 @@ const importActive = () => setActive({ status: "imported" });
                 </div>
                 <div className="flex items-center gap-3 mt-5">
                   <button onClick={importActive} className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors">
-                    <CheckCircle2 className="h-4 w-4" /> Imported {activeUpload.rowCount.toLocaleString("en-US")} rows locally
+                    <CheckCircle2 className="h-4 w-4" /> Imported {activeUpload.rowCount.toLocaleString("en-IN")} rows locally
                   </button>
                   <button onClick={resetActive} className={`text-sm font-medium ${textSub}`}>Cancel</button>
                 </div>
@@ -1798,14 +1778,52 @@ const ROADMAP = {
 };
 
 export default function App() {
-  const [view, setView] = useState("landing"); // landing | login | app
+  const [view, setView] = useState("checking");
+  const [identity, setIdentity] = useState(null);
   const [section, setSection] = useState("home");
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
   const [dark, setDark] = useState(false);
 
-  if (view === "landing") return <LandingPage onLogin={() => setView("login")} />;
-  if (view === "login") return <LoginPage onSuccess={() => setView("app")} onBack={() => setView("landing")} />;
+  useEffect(() => {
+    let active = true;
+    getCurrentUser()
+      .then((profile) => {
+        if (active) {
+          setIdentity(profile);
+          setView("app");
+        }
+      })
+      .catch(() => {
+        if (active) setView("login");
+      });
+    return () => { active = false; };
+  }, []);
+
+  const handleLogout = async () => {
+    try {
+      await logoutSession();
+    } catch {
+      // Server-side authorization remains authoritative even if logout cannot reach the API.
+    } finally {
+      setIdentity(null);
+      setView("login");
+    }
+  };
+
+  if (view === "checking") {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-center">
+          <div className="h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full animate-spin mx-auto" />
+          <p className="mt-4 text-sm text-slate-600">Checking your secure LifeCare session…</p>
+        </div>
+      </div>
+    );
+  }
+  if (view === "login") {
+    return <LoginPage onSuccess={(profile) => { setIdentity(profile); setView("app"); }} />;
+  }
 
   const renderSection = () => {
     if (section === "home") return <HomePage dark={dark} setSection={setSection} />;
@@ -1823,11 +1841,16 @@ export default function App() {
 
   return (
     <div className={`min-h-screen ${dark ? "bg-slate-950" : "bg-slate-50"}`}>
-      <Sidebar section={section} setSection={setSection} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} dark={dark} onLogout={() => setView("landing")} />
+      <Sidebar section={section} setSection={setSection} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} dark={dark} onLogout={handleLogout} />
       <div className={`${collapsed ? "md:pl-20" : "md:pl-64"} transition-all duration-200`}>
-        <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} />
-        <main className="p-4 sm:p-6">{renderSection()}</main>
+        <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} identity={identity} />
+        <main className="p-4 sm:p-6">
+          <div className={`mb-4 rounded-xl border px-4 py-3 text-sm ${dark ? "border-amber-900 bg-amber-950/40 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
+            <strong>Preview data only.</strong> Dashboard figures are illustrative samples, not LifeCare records. Do not use them for purchasing, credit, collections or staffing decisions. Connect approved and reconciled Tally imports before operational use.
+          </div>
+          {renderSection()}
+        </main>
       </div>
     </div>
-);
+  );
 }
