@@ -495,7 +495,11 @@ def test_accepted_sales_import_promotes_idempotent_reporting_facts_and_reports(c
     assert first.status_code == 201, first.text
     accepted = client.post(f"/api/v1/imports/{first.json()['id']}/accept")
     assert accepted.status_code == 200, accepted.text
-    assert accepted.json()["promoted_count"] == 2
+    assert accepted.json()["reconciliation_status"] == "pending"
+    reconciled = client.post("/api/v1/imports/" + first.json()["id"] + "/reconcile", json={"control_row_count": 2, "control_total": "21000.00"})
+    assert reconciled.status_code == 200, reconciled.text
+    assert reconciled.json()["reconciliation_status"] == "matched"
+    assert reconciled.json()["promoted_count"] == 2
 
     overview = client.get(f"/api/v1/reports/overview?financial_year_id={fy_id}")
     assert overview.status_code == 200, overview.text
@@ -527,7 +531,9 @@ def test_accepted_sales_import_promotes_idempotent_reporting_facts_and_reports(c
     assert second.status_code == 201, second.text
     second_accept = client.post(f"/api/v1/imports/{second.json()['id']}/accept")
     assert second_accept.status_code == 200
-    assert second_accept.json()["promoted_count"] == 1
+    second_reconciled = client.post("/api/v1/imports/" + second.json()["id"] + "/reconcile", json={"control_row_count": 1, "control_total": "13000.00"})
+    assert second_reconciled.status_code == 200, second_reconciled.text
+    assert second_reconciled.json()["promoted_count"] == 1
 
     overview_after = client.get(f"/api/v1/reports/overview?financial_year_id={fy_id}")
     assert overview_after.json()["sales_total"] == "21500.00"
