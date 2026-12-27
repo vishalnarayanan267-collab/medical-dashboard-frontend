@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation]
   push:
-    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-import-pipeline, feature/lifecare-auth-hardening]
+    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-import-pipeline, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation]
 
 jobs:
   test:
