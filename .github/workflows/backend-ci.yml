@@ -47,5 +47,21 @@ jobs:
         run: python -m alembic upgrade head --sql
       - name: Apply migrations to disposable CI PostgreSQL
         run: python -m alembic upgrade head
+      - name: Create restricted runtime role for API tests
+        run: |
+          python - <<'PY'
+          import os
+          import psycopg
+
+          with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as connection:
+              with connection.cursor() as cursor:
+                  cursor.execute("CREATE ROLE lifecare_app LOGIN PASSWORD 'ci-app-only'")
+                  cursor.execute("GRANT CONNECT ON DATABASE lifecare TO lifecare_app")
+                  cursor.execute("GRANT USAGE ON SCHEMA public TO lifecare_app")
+                  cursor.execute("GRANT SELECT, INSERT, UPDATE, DELETE, TRUNCATE ON ALL TABLES IN SCHEMA public TO lifecare_app")
+                  cursor.execute("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO lifecare_app")
+          PY
       - name: Run unit and PostgreSQL API integration tests
+        env:
+          TEST_DATABASE_URL: postgresql+psycopg://lifecare_app:ci-app-only@localhost:5432/lifecare
         run: python -m pytest -q
