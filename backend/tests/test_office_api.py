@@ -102,6 +102,13 @@ def test_owner_assigns_task_and_staff_can_update_only_own_status(client, account
     task_id = created.json()["id"]
     assert created.json()["status"] == "open"
     assert created.json()["assigned_staff_name"] == "Office Staff"
+    owner_summary = client.get("/api/v1/office/summary")
+    assert owner_summary.status_code == 200
+    assert owner_summary.json()["visible_staff"] == 1
+    assert owner_summary.json()["open_tasks"] == 1
+    activity = client.get("/api/v1/office/activity")
+    assert activity.status_code == 200
+    assert activity.json()[0]["action"] == "task.created"
 
     assert sign_in(client, "employee.office@example.test", "Staff-Initial-Password-2026!").status_code == 200
     staff_list = client.get("/api/v1/office/staff")
@@ -114,6 +121,10 @@ def test_owner_assigns_task_and_staff_can_update_only_own_status(client, account
     changed = client.patch(f"/api/v1/office/tasks/{task_id}", json={"status": "in_progress"})
     assert changed.status_code == 200
     assert changed.json()["status"] == "in_progress"
+    staff_summary = client.get("/api/v1/office/summary")
+    assert staff_summary.status_code == 200
+    assert staff_summary.json()["in_progress_tasks"] == 1
+    assert client.get("/api/v1/office/activity").status_code == 403
 
     forbidden_edit = client.patch(f"/api/v1/office/tasks/{task_id}", json={"title": "Change the task"})
     assert forbidden_edit.status_code == 403
