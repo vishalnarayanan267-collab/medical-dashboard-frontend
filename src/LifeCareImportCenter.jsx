@@ -135,6 +135,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
         ? `Validated ${result.row_count.toLocaleString("en-IN")} rows. Awaiting owner acceptance.`
         : "The file failed validation. No normalized rows were stored.");
       setSelectedBatch(await getImportBatch(result.id));
+      setControl({ row_count: "", total: "", note: "" });
       setFile(null);
       setHeaders([]);
       setMapping({});
@@ -158,6 +159,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
         ? "Batch accepted for reconciliation. It will not appear in financial reports until the owner matches its Tally control totals."
         : "Batch rejected. Its normalized preview rows have been discarded.");
       setSelectedBatch(await getImportBatch(result.id));
+      setControl({ row_count: "", total: "", note: "" });
       await load();
     } catch (err) {
       setError(err.message || "Could not record the decision.");
@@ -301,7 +303,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
           )}
           {owner && (selectedBatch.status === "validated" || (selectedBatch.status === "accepted" && selectedBatch.reconciliation_status !== "matched")) && (
             <div className="mt-4 flex flex-wrap gap-2">
-              <button disabled={busy} onClick={() => decide(selectedBatch.id, "accept")} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white">Accept staged dataset</button>
+              {selectedBatch.status === "validated" && <button disabled={busy} onClick={() => decide(selectedBatch.id, "accept")} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white">Accept for reconciliation</button>}
               <button disabled={busy} onClick={() => decide(selectedBatch.id, "reject")} className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700">Reject and discard rows</button>
             </div>
           )}
@@ -318,11 +320,11 @@ export default function LifeCareImportCenter({ dark, identity }) {
                 <>
                   <p className="text-xs text-amber-900">Enter the row count and total from the matching Tally report/control summary. The system compares both before publishing these facts to financial reports.</p>
                   <div className="grid gap-2 md:grid-cols-3">
-                    <input className={input} type="number" min="0" max="10000" step="1" placeholder="Tally row count" value={control.row_count || selectedBatch.row_count} onChange={(e) => setControl({ ...control, row_count: e.target.value })} />
+                    <input className={input} type="number" min="0" max="10000" step="1" placeholder="Tally row count" value={control.row_count} onChange={(e) => setControl({ ...control, row_count: e.target.value })} />
                     <input className={input} type="number" min="0" step="0.01" placeholder="Tally control total (₹)" value={control.total} onChange={(e) => setControl({ ...control, total: e.target.value })} />
                     <input className={input} maxLength={500} placeholder="Reconciliation note (optional)" value={control.note} onChange={(e) => setControl({ ...control, note: e.target.value })} />
                   </div>
-                  <button type="button" disabled={busy || !control.total || !(control.row_count || selectedBatch.row_count)} onClick={reconcile} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Checking…" : "Compare with Tally and publish"}</button>
+                  <button type="button" disabled={busy || control.row_count === "" || !control.total} onClick={reconcile} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Checking…" : "Compare with Tally and publish"}</button>
                 </>
               )}
               {selectedBatch.reconciliation_status === "matched" && <p className="text-xs text-green-800">Control totals matched. This batch is now available to the read-only financial reports. No ledger entry was posted.</p>}
@@ -335,7 +337,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
         <h3 className={`font-semibold ${dark ? "text-white" : "text-slate-900"}`}>Recent import batches</h3>
         <div className="mt-3 divide-y divide-slate-200/50">
           {batches.length === 0 ? <p className={`py-3 text-sm ${muted}`}>No server-side imports yet.</p> : batches.map((batch) => (
-            <button type="button" key={batch.id} onClick={async () => { try { setSelectedBatch(await getImportBatch(batch.id)); setError(""); } catch (err) { setError(err.message); } }} className="flex w-full flex-wrap items-center justify-between gap-3 py-3 text-left">
+            <button type="button" key={batch.id} onClick={async () => { try { setSelectedBatch(await getImportBatch(batch.id)); setControl({ row_count: "", total: "", note: "" }); setError(""); } catch (err) { setError(err.message); } }} className="flex w-full flex-wrap items-center justify-between gap-3 py-3 text-left">
               <span><strong className={`block text-sm ${dark ? "text-slate-100" : "text-slate-800"}`}>{batch.source_filename}</strong><span className={`text-xs ${muted}`}>{REPORTS[batch.report_type]?.label || batch.report_type} · {batch.row_count} rows</span></span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(batch.status)}`}>{batch.status}</span>
             </button>
