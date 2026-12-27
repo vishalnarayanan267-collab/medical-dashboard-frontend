@@ -156,8 +156,12 @@ def test_refresh_rotates_token_and_replay_revokes_session(client, owner_account)
     assert new_refresh and new_refresh != old_refresh
 
     # Replaying the previous token must revoke the whole session.
-    client.cookies.set("lifecare_refresh", old_refresh, domain="testserver", path="/api/v1/auth")
-    replay = client.post("/api/v1/auth/refresh", headers=csrf_header(client))
+    csrf_value = client.cookies.get("lifecare_csrf")
+    replay_headers = {
+        "X-CSRF-Token": csrf_value,
+        "Cookie": f"lifecare_refresh={old_refresh}; lifecare_csrf={csrf_value}",
+    }
+    replay = client.post("/api/v1/auth/refresh", headers=replay_headers)
     assert replay.status_code == 401
     assert client.get("/api/v1/auth/me").status_code == 401
 
