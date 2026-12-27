@@ -218,6 +218,8 @@ def create_financial_year(payload: FinancialYearInput, request: Request,
     label = payload.get("label") if isinstance(payload, dict) else None
     if not isinstance(label, str) or not re.fullmatch(r"\\d{4}-\\d{2}", label):
         raise HTTPException(status_code=422, detail="Financial year label must use YYYY-YY format.")
+    if len(label) != 7 or label[4] != "-" or not label[:4].isdigit() or not label[5:].isdigit():
+        raise HTTPException(status_code=422, detail="Financial year label must use YYYY-YY format.")
     start_year = int(label[:4])
     if start_year < 1900 or start_year > 9998:
         raise HTTPException(status_code=422, detail="Financial year is outside the supported date range.")
