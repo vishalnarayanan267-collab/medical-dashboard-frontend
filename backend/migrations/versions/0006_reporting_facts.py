@@ -27,7 +27,7 @@ def upgrade() -> None:
         sa.Column("source_row_number", sa.Integer(), nullable=False),
         sa.Column("imported_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.UniqueConstraint("company_id", "financial_year_id", "report_type", "business_key",
-                            name="uq_reporting_facts_company_id_financial_year_id_report_type_business_key"),
+                            name="uq_reporting_fact_key"),
         sa.ForeignKeyConstraint(["company_id"], ["companies.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["company_id", "financial_year_id"],
                                 ["financial_years.company_id", "financial_years.id"], ondelete="RESTRICT"),
