@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   changeOwnPassword,
+  createOfficeExpense,
   createOfficeTask,
+  decideOfficeExpense,
   getOfficeActivity,
   getOfficeSummary,
+  listOfficeExpenses,
   listOfficeStaff,
   listOfficeTasks,
   provisionOfficeStaff,
@@ -28,6 +31,7 @@ function Panel({ title, subtitle, children }) {
 export default function LifeCareOffice({ identity }) {
   const [staff, setStaff] = useState([]);
   const [tasks, setTasks] = useState([]);
+  const [expenses, setExpenses] = useState([]);
   const [summary, setSummary] = useState(null);
   const [activity, setActivity] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -36,6 +40,7 @@ export default function LifeCareOffice({ identity }) {
   const [notice, setNotice] = useState("");
   const [taskForm, setTaskForm] = useState({ title: "", description: "", assigned_staff_profile_id: "", due_date: "" });
   const [staffForm, setStaffForm] = useState({ email: "", display_name: "", initial_password: "", employee_code: "", designation: "" });
+  const [expenseForm, setExpenseForm] = useState({ category: "travel", description: "", amount: "", expense_date: new Date().toISOString().slice(0, 10), staff_profile_id: "" });
   const [passwordForm, setPasswordForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
 
   const role = identity?.role || "staff";
@@ -46,14 +51,16 @@ export default function LifeCareOffice({ identity }) {
     setLoading(true);
     setError("");
     try {
-      const [staffRows, taskRows, summaryData, activityRows] = await Promise.all([
+      const [staffRows, taskRows, expenseRows, summaryData, activityRows] = await Promise.all([
         listOfficeStaff(),
         listOfficeTasks(),
+        listOfficeExpenses(),
         getOfficeSummary(),
         canAssign ? getOfficeActivity() : Promise.resolve([]),
       ]);
       setStaff(staffRows);
       setTasks(taskRows);
+      setExpenses(expenseRows);
       setSummary(summaryData);
       setActivity(activityRows);
     } catch (err) {
@@ -82,6 +89,41 @@ export default function LifeCareOffice({ identity }) {
       setError(err.message || "Could not change password.");
     } finally {
       setSaving(false);
+    }
+  };
+
+  const submitExpense = async (event) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    setSaving(true);
+    try {
+      await createOfficeExpense({
+        category: expenseForm.category,
+        description: expenseForm.description,
+        amount: expenseForm.amount,
+        expense_date: expenseForm.expense_date,
+        staff_profile_id: expenseForm.staff_profile_id || null,
+      });
+      setExpenseForm({ category: "travel", description: "", amount: "", expense_date: new Date().toISOString().slice(0, 10), staff_profile_id: "" });
+      setNotice("Expense submitted for review. No payment was made.");
+      await load();
+    } catch (err) {
+      setError(err.message || "Could not submit this expense.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const decideExpense = async (expenseId, decision) => {
+    setError("");
+    setNotice("");
+    try {
+      await decideOfficeExpense(expenseId, decision);
+      setNotice(decision === "approve" ? "Expense approved and recorded." : "Expense rejected and recorded.");
+      await load();
+    } catch (err) {
+      setError(err.message || "Could not record the expense decision.");
     }
   };
 
@@ -183,6 +225,68 @@ export default function LifeCareOffice({ identity }) {
         </Panel>
       )}
 
+      <Panel title="Record an expense" subtitle="Submit office or field expenses for review. This records a claim only; it does not transfer money or update Tally.">
+        <form onSubmit={submitExpense} className="grid gap-3 sm:grid-cols-2">
+          <select className={fieldClass} value={expenseForm.category} onChange={(e) => setExpenseForm({ ...expenseForm, category: e.target.value })}>
+            <option value="travel">Travel</option>
+            <option value="fuel">Fuel</option>
+            <option value="food">Food</option>
+            <option value="office_supplies">Office supplies</option>
+            <option value="communication">Communication</option>
+            <option value="other">Other</option>
+          </select>
+          <div className="relative">
+            <span className="absolute left-3 top-2 text-sm text-slate-500">₹</span>
+            <input className={fieldClass + " pl-7"} required type="number" min="0.01" step="0.01" placeholder="Amount" value={expenseForm.amount} onChange={(e) => setExpenseForm({ ...expenseForm, amount: e.target.value })} />
+          </div>
+          <input className={fieldClass + " sm:col-span-2"} required minLength={3} maxLength={1000} placeholder="Purpose / expense description" value={expenseForm.description} onChange={(e) => setExpenseForm({ ...expenseForm, description: e.target.value })} />
+          <input className={fieldClass} required type="date" value={expenseForm.expense_date} onChange={(e) => setExpenseForm({ ...expenseForm, expense_date: e.target.value })} />
+          {canProvision ? (
+            <select className={fieldClass} value={expenseForm.staff_profile_id} onChange={(e) => setExpenseForm({ ...expenseForm, staff_profile_id: e.target.value })}>
+              <option value="">Company / self expense</option>
+              {staff.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}
+            </select>
+          ) : <p className="self-center text-xs text-slate-500">Submitted under your staff account.</p>}
+          <div className="sm:col-span-2"><button disabled={saving} className={buttonClass}>{saving ? "Submitting…" : "Submit expense for review"}</button></div>
+        </form>
+      </Panel>
+
+      <Panel title="Expense register" subtitle="All amounts are recorded in INR. Only approved claims are marked approved; this is not a payment ledger.">
+        {loading ? <p className="py-4 text-sm text-slate-500">Loading expenses…</p> : expenses.length === 0 ? (
+          <p className="py-4 text-sm text-slate-500">No expenses have been submitted.</p>
+        ) : (
+          <div className="space-y-3">
+            {expenses.map((expense) => {
+              const canReview = canAssign && expense.status === "submitted" && expense.submitted_by_user_id !== identity?.id;
+              return (
+                <article key={expense.id} className="rounded-xl border border-slate-200 p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-900">{expense.description}</p>
+                      <p className="mt-1 text-xs capitalize text-slate-500">{expense.category.replaceAll("_", " ")} · {expense.staff_name || "Company expense"} · {dueLabel(expense.expense_date)}</p>
+                      {expense.decision_note && <p className="mt-1 text-xs text-slate-500">Note: {expense.decision_note}</p>}
+                    </div>
+                    <div className="text-right">
+                      <p className="font-semibold text-slate-900">₹{Number(expense.amount).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</p>
+                      <span className={`mt-1 inline-block rounded-full px-2.5 py-1 text-xs ${expense.status === "approved" ? "bg-green-100 text-green-700" : expense.status === "rejected" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-800"}`}>{expense.status}</span>
+                    </div>
+                  </div>
+                  {canReview && (
+                    <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3">
+                      <button type="button" onClick={() => decideExpense(expense.id, "approve")} className="rounded-lg bg-green-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-green-700">Approve</button>
+                      <button type="button" onClick={() => decideExpense(expense.id, "reject")} className="rounded-lg border border-red-200 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50">Reject</button>
+                    </div>
+                  )}
+                  {canAssign && expense.status === "submitted" && expense.submitted_by_user_id === identity?.id && (
+                    <p className="mt-2 text-xs text-slate-500">You submitted this claim. Another authorised reviewer must decide it.</p>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </Panel>
+
       {canAssign && (
         <Panel title="Assign a task" subtitle="Tasks are restricted to this company. Select an active staff member or leave it unassigned.">
           <form onSubmit={submitTask} className="grid gap-3 sm:grid-cols-2">
@@ -227,7 +331,7 @@ export default function LifeCareOffice({ identity }) {
       </Panel>
 
       {canAssign && (
-        <Panel title="Recent task activity" subtitle="Audit entries generated by task creation and updates.">
+        <Panel title="Recent activity" subtitle="Audit entries generated by task and expense actions.">
           {activity.length === 0 ? (
             <p className="py-4 text-sm text-slate-500">No task activity recorded yet.</p>
           ) : (
@@ -235,7 +339,7 @@ export default function LifeCareOffice({ identity }) {
               {activity.map((item) => (
                 <div key={item.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                   <div>
-                    <p className="text-sm font-medium text-slate-800">{item.actor_name} · {item.action.replace("task.", "")}</p>
+                    <p className="text-sm font-medium text-slate-800">{item.actor_name} · {item.resource_type} · {item.action.split(".").slice(1).join(" ")}</p>
                     <p className="text-xs text-slate-500">Task {item.resource_id?.slice(0, 8) || "record"}</p>
                   </div>
                   <span className="text-xs text-slate-500">{item.created_at ? new Date(item.created_at).toLocaleString("en-IN") : "Just now"}</span>
