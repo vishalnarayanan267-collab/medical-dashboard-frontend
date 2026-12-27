@@ -93,7 +93,7 @@ def _issue_access(session: UserSession) -> str:
 @router.post("/login")
 def login(payload: LoginInput, request: Request, response: Response, db: Session = Depends(get_db)):
     buckets = check_login_limits(db, payload.email, request)
-    user = db.scalar(select(User).where(User.email_normalized == payload.email))
+    user = db.scalar(select(User).where(User.email_normalized == payload.email).with_for_update())
     if user is None or not user.is_active or not verify_password(payload.password, user.password_hash):
         record_login_failure(db, buckets)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid email or password.")
@@ -263,7 +263,7 @@ def update_user_status(user_id: UUID, payload: UserStatusInput, request: Request
     _require_csrf(request)
     if user_id == principal.user.id:
         raise HTTPException(status_code=409, detail="You cannot deactivate or reactivate your own account.")
-    user = db.get(User, user_id)
+    user = db.scalar(select(User).where(User.id == user_id).with_for_update())
     if user is None or user.is_owner:
         raise HTTPException(status_code=404, detail="Managed user account not found.")
     membership = db.scalar(select(Membership).where(
