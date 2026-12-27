@@ -29,6 +29,18 @@ class LoginInput(BaseModel):
         return value.strip().lower()
 
 
+class PasswordChangeInput(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=1024)
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_must_differ(cls, value: str) -> str:
+        if len(value) < 12:
+            raise ValueError("New password must contain at least 12 characters.")
+        return value
+
+
 class ProvisionUserInput(BaseModel):
     email: str = Field(min_length=4, max_length=254)
     display_name: str = Field(min_length=2, max_length=160)
@@ -164,6 +176,48 @@ def me(principal: Principal = Depends(get_current_principal), db: Session = Depe
             "display_name": principal.user.display_name, "role": principal.membership.role,
             "company": principal.company.name, "staff_profile_id": str(profile.id) if profile else None}
 
+
+
+
+@router.post("/change-password")
+def change_password(payload: PasswordChangeInput, request: Request, response: Response,
+                    db: Session = Depends(get_db),
+                    principal: Principal = Depends(get_current_principal)):
+    _require_csrf(request)
+    if not verify_password(payload.current_password, principal.user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
+    if payload.current_password == payload.new_password:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Choose a new password different from your current password.")
+
+    now = datetime.now(timezone.utc)
+    principal.user.password_hash = hash_password(payload.new_password)
+    principal.user.password_changed_at = now
+
+    other_sessions = db.scalars(select(UserSession).where(
+        UserSession.user_id == principal.user.id,
+        UserSession.id != principal.session.id,
+        UserSession.revoked_at.is_(None),
+    )).all()
+    for session in other_sessions:
+        session.revoked_at = now
+
+    rotated = new_refresh_token(principal.session.id)
+    principal.session.refresh_token_hash = hash_refresh_token(rotated)
+    principal.session.last_used_at = now
+    db.add(AuditEvent(
+        company_id=principal.company.id,
+        actor_user_id=principal.user.id,
+        action="auth.password_changed",
+        resource_type="user",
+        resource_id=str(principal.user.id),
+        outcome="success",
+        request_id=request.headers.get("X-Request-ID") or str(uuid4()),
+        metadata_json={"other_sessions_revoked": len(other_sessions)},
+    ))
+    db.commit()
+    _set_auth_cookies(response, _issue_access(principal.session), rotated)
+    return {"changed": True, "other_sessions_revoked": len(other_sessions)}
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 def provision_user(payload: ProvisionUserInput, db: Session = Depends(get_db),
