@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { loginWithPassword, getCurrentUser, logoutSession } from "./lib/lifecareApi.js";
 import LifeCareOffice from "./LifeCareOffice.jsx";
 import LifeCareImportCenter from "./LifeCareImportCenter.jsx";
-import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
+import LifeCareCustomerMaster from "./LifeCareCustomerMaster.jsx";
+import { PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
   LayoutDashboard, TrendingUp, TrendingDown, Package, Users, CreditCard,
@@ -1641,7 +1642,7 @@ export default function App() {
     if (section === "inventory") return <TallyInventoryPage />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;
     if (section === "ai") return <AIAssistantPage dark={dark} />;
-    if (section === "customers") return <CustomersPage />;
+    if (section === "customers") return <LifeCareCustomerMaster identity={identity} />;
     if (section === "payments") return <PaymentsPage />;
     if (section === "staff") return <LifeCareOffice identity={identity} />;
     const r = ROADMAP[section];

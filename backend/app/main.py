@@ -6,6 +6,7 @@ from .database import check_database
 from .routers.auth import router as auth_router
 from .routers.office import router as office_router
 from .routers.imports import router as imports_router
+from .routers.customers import router as customers_router
 
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.2.0",
@@ -37,6 +38,7 @@ async def security_response_headers(request, call_next):
 app.include_router(auth_router, prefix=settings.api_prefix)
 app.include_router(office_router, prefix=settings.api_prefix)
 app.include_router(imports_router, prefix=settings.api_prefix)
+app.include_router(customers_router, prefix=settings.api_prefix)
 
 
 @app.get(f"{settings.api_prefix}/health", tags=["operations"])

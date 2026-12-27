@@ -58,9 +58,9 @@ Backend authorization is authoritative; hiding a button in React is not a securi
 Supported staging types: sales invoices, receipts, purchase invoices and inventory snapshots.
 
 ## Security baseline
-Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; CSRF on cookie-authenticated mutations; role and company checks; PostgreSQL RLS; hashed login throttles; audit events; explicit CSV mapping and fail-closed validation.
+Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; CSRF on cookie-authenticated mutations; role and company checks; PostgreSQL RLS; hashed login throttles; audit events; explicit CSV mapping and fail-closed validation; AES-256-GCM customer phone encryption and company-scoped customer APIs.
 
-Required before real business data: production secrets manager and key rotation; customer-phone encryption/key management; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
+Required before real business data: production secrets manager and key rotation; AES-256-GCM customer-phone encryption is implemented; production secrets-manager integration, key rotation/re-encryption and recovery procedures; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
 
 ## Production gates
 - Engineering preview: synthetic data only; CI migrations and API/frontend tests pass.
@@ -72,3 +72,11 @@ Required before real business data: production secrets manager and key rotation;
 - Financial charts still contain illustrative figures until reconciled facts exist.
 - No live Tally API/write-back, payment execution, automatic WhatsApp/SMS sending or production cloud deployment exists.
 - Do not upload real LifeCare customer, employee, phone or financial data to preview/CI environments.
+
+## Customer phone key operations
+
+The API uses a JSON keyring injected through `CUSTOMER_PHONE_KEYS_JSON` and an active version set by `CUSTOMER_PHONE_ACTIVE_KEY_VERSION`. Each key must be base64-encoded 32-byte AES-256 material. The production configuration validator refuses startup when the active key is absent or malformed.
+
+The encryption service uses AES-256-GCM with a fresh 12-byte nonce per encryption and authenticated associated data containing the company ID and key version. The database stores nonce+ciphertext and the key version; plaintext is returned only through the authenticated customer API. Audit metadata never contains phone values.
+
+For rotation, inject both the old and new key versions, set the new active version, take and verify a backup, run `python scripts/rotate_customer_phone_keys.py --company-id <UUID>` as a dry run, review the counts, then run with `--apply`. Retain the old key until every row has been re-encrypted and restore/recovery has been tested. Never print, commit or send keys to ChatGPT.

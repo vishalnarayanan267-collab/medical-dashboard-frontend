@@ -2,7 +2,7 @@ name: Backend CI
 
 on:
   pull_request:
-    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation]
+    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation, feature/lifecare-customer-data-protection]
   push:
     branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-import-pipeline, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation]
 
@@ -27,6 +27,8 @@ jobs:
       DATABASE_URL: postgresql+psycopg://lifecare:ci-only@localhost:5432/lifecare
       TEST_DATABASE_URL: postgresql+psycopg://lifecare:ci-only@localhost:5432/lifecare
       JWT_SECRET_KEY: ci-only-test-signing-secret-not-for-deployment-2026
+      CUSTOMER_PHONE_KEYS_JSON: '{"test-v1":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="}'
+      CUSTOMER_PHONE_ACTIVE_KEY_VERSION: test-v1
     defaults:
       run:
         working-directory: backend

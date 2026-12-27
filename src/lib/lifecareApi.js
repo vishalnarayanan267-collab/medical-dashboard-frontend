@@ -152,3 +152,17 @@ export function acceptImportBatch(batchId) {
 export function rejectImportBatch(batchId) {
   return request(`/imports/${batchId}/reject`, { method: "POST" });
 }
+
+export function listCustomers(query = "") {
+  const params = new URLSearchParams();
+  if (query) params.set("q", query);
+  return request(`/customers${params.size ? `?${params.toString()}` : ""}`);
+}
+
+export function createCustomer(payload) {
+  return request("/customers", { method: "POST", body: payload });
+}
+
+export function updateCustomer(customerId, payload) {
+  return request(`/customers/${customerId}`, { method: "PATCH", body: payload });
+}
