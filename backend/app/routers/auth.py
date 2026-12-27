@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import secrets
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
