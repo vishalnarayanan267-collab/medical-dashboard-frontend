@@ -42,3 +42,10 @@ Do not deploy this preview as a production office system until a hosting topolog
 - Backend CI uses a disposable PostgreSQL 16 service, applies all Alembic migrations, and runs unit plus authentication and office workflow integration tests.
 - Frontend CI installs the lockfile with `npm ci`, runs lint, and builds the production bundle.
 - CI credentials are test-only values and must never be reused outside CI.
+
+
+## Server-side CSV import workflow
+
+The import API accepts CSV files up to 8 MiB and 10,000 rows for sales invoices, receipts, purchases and inventory snapshots. A user must explicitly map exact source headers to canonical fields; no assumed Tally column mapping is applied. The API validates the entire file, rejects invalid batches without storing normalized rows, and stores only mapped normalized fields for fully valid batches. The original upload is not retained as a durable business file. Exact duplicate file hashes are blocked within the company/report/financial-year scope.
+
+An owner can accept or reject a validated batch. Acceptance means the normalized rows are approved for staging only; it does not post ledger entries, alter Tally, or populate live financial charts. The Tally mapping must still be confirmed against an actual export schema using synthetic/anonymised data before real data use. Production data use also requires reviewed database encryption/key management, backup/restore, hosting and access controls.
