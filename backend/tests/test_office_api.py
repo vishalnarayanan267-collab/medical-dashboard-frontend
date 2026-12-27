@@ -229,6 +229,7 @@ def _create_financial_year(account):
         is_closed=False,
     )
     with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
         db.add(fy)
         db.commit()
         return fy.id
@@ -292,6 +293,7 @@ def test_csv_import_requires_mapping_validates_and_waits_for_owner_acceptance(cl
     assert "import.accepted" in [item["action"] for item in activity.json()]
 
     with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
         stored_batch = db.get(ImportBatch, __import__("uuid").UUID(batch["id"]))
         assert stored_batch.status == "accepted"
         assert db.query(ImportRow).filter(ImportRow.import_id == stored_batch.id).count() == 2
@@ -350,3 +352,50 @@ def test_owner_can_create_only_valid_april_to_march_financial_year(client, accou
     assert duplicate.status_code == 409
     malformed = client.post("/api/v1/imports/financial-years", json={"label": "2026-28"})
     assert malformed.status_code == 422
+
+
+
+def test_postgres_rls_isolates_company_rows_even_without_query_filters(account):
+    from sqlalchemy import select
+    from app.models import Company
+
+    other_company = Company(name="Other Company", slug="other-company-test", is_active=True)
+    with TestingSession() as db:
+        db.add(other_company)
+        db.commit()
+        other_company_id = other_company.id
+
+    with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
+        owner = db.execute(
+            select(User).where(User.email_normalized == account["email"])
+        ).scalar_one()
+        db.add(Task(
+            company_id=account["company_id"],
+            title="LifeCare private task",
+            created_by_user_id=owner.id,
+            status="open",
+        ))
+        db.commit()
+
+    with TestingSession() as db:
+        db.info["company_id"] = str(other_company_id)
+        owner = db.execute(
+            select(User).where(User.email_normalized == account["email"])
+        ).scalar_one()
+        db.add(Task(
+            company_id=other_company_id,
+            title="Other company task",
+            created_by_user_id=owner.id,
+            status="open",
+        ))
+        db.commit()
+
+    with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
+        visible = db.scalars(select(Task)).all()
+        assert [task.title for task in visible] == ["LifeCare private task"]
+
+    with TestingSession() as db:
+        # A session without tenant context must not see tenant-scoped rows.
+        assert db.scalars(select(Task)).all() == []

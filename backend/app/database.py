@@ -1,8 +1,18 @@
 from functools import lru_cache
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 from .config import get_settings
+
+
+@event.listens_for(Session, "after_begin")
+def _apply_company_context(session, transaction, connection):
+    company_id = session.info.get("company_id")
+    if company_id:
+        connection.execute(
+            text("SELECT set_config('app.current_company_id', :company_id, true)"),
+            {"company_id": str(company_id)},
+        )
 
 
 @lru_cache

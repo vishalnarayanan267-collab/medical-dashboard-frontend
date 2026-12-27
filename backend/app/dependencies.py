@@ -41,6 +41,8 @@ def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Pr
     except (jwt.InvalidTokenError, KeyError, ValueError, TypeError):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session.")
 
+    # Bind every transaction in this request session to the company from the signed token.
+    db.info["company_id"] = str(company_id)
     session = db.get(UserSession, session_id)
     if (session is None or session.revoked_at is not None or
         session.expires_at <= datetime.now(timezone.utc) or

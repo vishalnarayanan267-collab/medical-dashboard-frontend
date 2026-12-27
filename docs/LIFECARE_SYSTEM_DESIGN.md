@@ -1,0 +1,74 @@
+# LifeCare Medical Agency — System Design and Security Blueprint
+
+**Status:** Working architecture baseline | **Updated:** 27 December 2026
+
+## Product boundary
+LifeCare is a single-company internal operating system for office workflows and read-only business intelligence. TallyPrime remains the accounting source of truth. The app must not silently post ledger entries, move money, or send customer messages.
+
+## Runtime architecture
+
+```mermaid
+flowchart TB
+  Staff[Owner and staff] --> Web[React dashboard]
+  Web -->|HTTPS, cookies, CSRF| API[FastAPI API]
+  API --> Auth[Authentication and authorization]
+  API --> Ops[Tasks and expense claims]
+  API --> Imports[CSV validation and staging]
+  Auth --> DB[(PostgreSQL)]
+  Ops --> DB
+  Imports --> DB
+  Tally[TallyPrime] -. manual CSV export .-> Imports
+  Imports --> Review[Owner acceptance]
+  Review --> Staging[Accepted normalized staging rows]
+  Staging -. future reconciled facts .-> BI[Reporting layer]
+  BI -. read-only .-> AI[Future AI assistant]
+```
+
+- Frontend: React + Vite; same-origin API path.
+- Backend: FastAPI, SQLAlchemy 2, Pydantic and Alembic.
+- Database: PostgreSQL 16 in CI; production provider not selected.
+- Authentication: Argon2, short-lived access JWT, opaque rotating refresh tokens, HttpOnly cookies, CSRF validation and database-backed login throttling.
+- Field Work remains a separate product and login boundary until an explicit integration is designed.
+
+## Tenant isolation
+Every authenticated request derives its company from the signed access token. The SQLAlchemy session stores that company identifier and applies it as a transaction-local PostgreSQL setting on every transaction. RLS policies restrict staff profiles, customers, financial years, imports, import rows, audit events, tasks, reminders and expenses. Import rows inherit company scope through their parent import batch.
+
+Global identity tables (users, companies, memberships) and opaque refresh-session lookup are not covered by RLS; they remain guarded by server-side identity and membership validation. Production runtime credentials must be a non-owner, non-superuser role without BYPASSRLS. Never run the API as the migration owner.
+
+## Roles
+| Role | Permissions |
+|---|---|
+| Owner | Company oversight, staff administration, financial-year setup, import acceptance/rejection and approvals |
+| Admin | Office administration, staff and task management |
+| Reviewer | Operational review and import submission/validation; no owner-only acceptance |
+| Staff | Own assigned tasks, permitted status changes and own expense claims |
+
+Backend authorization is authoritative; hiding a button in React is not a security control.
+
+## Financial data lifecycle
+1. Authorized staff select a financial year and report type.
+2. They map exact source headers to canonical fields; no Tally column mapping is assumed.
+3. The API validates CSV encoding, header shape, file size, row count, required fields, date ranges and numeric precision.
+4. SHA-256 duplicate detection prevents repeat processing in the same company/report/FY scope.
+5. Any invalid row fails the batch; no normalized rows are stored.
+6. Fully valid rows are stored as normalized staging data only; the original upload is not retained as a durable file.
+7. The owner accepts or rejects the staged batch. Rejection discards normalized rows while retaining audit metadata.
+8. Acceptance does not post to Tally or populate financial charts. A separate reconciliation process must compare counts and totals with Tally before canonical reporting facts are created.
+
+Supported staging types: sales invoices, receipts, purchase invoices and inventory snapshots.
+
+## Security baseline
+Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; CSRF on cookie-authenticated mutations; role and company checks; PostgreSQL RLS; hashed login throttles; audit events; explicit CSV mapping and fail-closed validation.
+
+Required before real business data: production secrets manager and key rotation; customer-phone encryption/key management; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
+
+## Production gates
+- Engineering preview: synthetic data only; CI migrations and API/frontend tests pass.
+- Business-data pilot: verify Tally mappings from anonymised exports; document voucher, tax, return, opening-balance and allocation rules; validate reconciliation with the owner/accountant.
+- Production: choose hosting/region/cost owner; configure secrets, TLS, monitoring, backups, restore and recovery; review migrations; bootstrap owner securely; train staff and obtain operational sign-off.
+
+## Current limitations
+- Accepted import batches are staged normalized data, not canonical financial facts.
+- Financial charts still contain illustrative figures until reconciled facts exist.
+- No live Tally API/write-back, payment execution, automatic WhatsApp/SMS sending or production cloud deployment exists.
+- Do not upload real LifeCare customer, employee, phone or financial data to preview/CI environments.
