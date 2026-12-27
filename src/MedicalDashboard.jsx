@@ -1549,7 +1549,7 @@ const importActive = () => setActive({ status: "imported" });
     <div className="space-y-6">
       <div>
         <h2 className={`text-lg font-semibold ${textMain}`}>Upload Center</h2>
-        <p className={`text-sm mt-1 ${textSub}`}>Import TallyPrime CSV exports. Files are processed in this browser and stored in this browser profile; no live Tally connection is active.</p>
+        <p className={`text-sm mt-1 ${textSub}`}>Preview TallyPrime CSV exports only. Files are processed and saved in this browser profile using unencrypted browser storage; do not use real customer, employee or financial data here. No live Tally connection or secure server-side import is active.</p>
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
