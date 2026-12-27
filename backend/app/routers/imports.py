@@ -16,11 +16,12 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..dependencies import Principal, get_current_principal, require_roles
-from ..models import AuditEvent, FinancialYear, ImportBatch, ImportRow
+from ..models import AuditEvent, FinancialYear, ImportBatch, ImportRow, ReportingFact
 
 router = APIRouter(prefix="/imports", tags=["financial data imports"])
 
@@ -51,8 +52,8 @@ REPORT_FIELDS = {
         "types": {"invoice_date": "date", "due_date": "date", "total_amount": "money"},
     },
     "inventory": {
-        "required": {"item_code", "item_name", "quantity", "unit", "rate"},
-        "optional": {"stock_value", "as_of_date"},
+        "required": {"item_code", "item_name", "quantity", "unit", "rate", "as_of_date"},
+        "optional": {"stock_value"},
         "types": {"quantity": "number", "rate": "money", "stock_value": "money", "as_of_date": "date"},
     },
 }
@@ -108,6 +109,28 @@ def _convert(field: str, value: str, kind: str):
     return value.strip()
 
 
+def _business_key(report_type: str, data: dict) -> str:
+    if report_type == "sales_invoices":
+        return data["invoice_number"].strip()
+    if report_type == "receipts":
+        return data["receipt_number"].strip()
+    if report_type == "purchases":
+        return data["purchase_invoice_number"].strip()
+    if report_type == "inventory":
+        return f"{data['as_of_date']}:{data['item_code'].strip()}"
+    raise ValueError("unsupported_report_type")
+
+
+def _business_date(report_type: str, data: dict) -> date:
+    field = {
+        "sales_invoices": "invoice_date",
+        "receipts": "receipt_date",
+        "purchases": "invoice_date",
+        "inventory": "as_of_date",
+    }[report_type]
+    return date.fromisoformat(data[field])
+
+
 def _validate_csv(content: bytes, report_type: str, mapping: dict, fy: FinancialYear):
     schema = REPORT_FIELDS[report_type]
     required, optional = schema["required"], schema["optional"]
@@ -133,6 +156,7 @@ def _validate_csv(content: bytes, report_type: str, mapping: dict, fy: Financial
         if missing_headers:
             raise ValueError("mapped_headers_not_found")
         normalized_rows, errors = [], []
+        seen_business_keys = set()
         parsed_count = 0
         for source_row_number, row in enumerate(reader, start=2):
             if source_row_number > MAX_ROWS + 1:
@@ -163,6 +187,12 @@ def _validate_csv(content: bytes, report_type: str, mapping: dict, fy: Financial
             if "total_amount" in normalized and "outstanding_amount" in normalized:
                 if Decimal(normalized["outstanding_amount"]) > Decimal(normalized["total_amount"]):
                     row_errors.append({"row": source_row_number, "field": "outstanding_amount", "code": "exceeds_invoice_total"})
+            if not row_errors:
+                business_key = _business_key(report_type, normalized)
+                if business_key in seen_business_keys:
+                    row_errors.append({"row": source_row_number, "field": "business_key", "code": "duplicate_business_key_in_file"})
+                else:
+                    seen_business_keys.add(business_key)
             if row_errors:
                 errors.extend(row_errors)
             else:
@@ -341,6 +371,43 @@ def get_import(batch_id: UUID, principal: Principal = Depends(require_roles("own
     return result
 
 
+def _promote_reporting_facts(db: Session, batch: ImportBatch, now: datetime) -> int:
+    rows = db.scalars(
+        select(ImportRow).where(ImportRow.import_id == batch.id).order_by(ImportRow.source_row_number)
+    ).all()
+    if len(rows) != batch.row_count:
+        raise HTTPException(status_code=409, detail="Validated import rows are incomplete; acceptance was stopped.")
+    values = []
+    for row in rows:
+        data = row.normalized_data
+        values.append({
+            "company_id": batch.company_id,
+            "financial_year_id": batch.financial_year_id,
+            "source_import_id": batch.id,
+            "report_type": batch.report_type,
+            "business_key": _business_key(batch.report_type, data),
+            "business_date": _business_date(batch.report_type, data),
+            "normalized_data": data,
+            "source_row_number": row.source_row_number,
+            "imported_at": now,
+        })
+    for start in range(0, len(values), 500):
+        chunk = values[start:start + 500]
+        statement = pg_insert(ReportingFact).values(chunk)
+        statement = statement.on_conflict_do_update(
+            index_elements=["company_id", "financial_year_id", "report_type", "business_key"],
+            set_={
+                "source_import_id": statement.excluded.source_import_id,
+                "business_date": statement.excluded.business_date,
+                "normalized_data": statement.excluded.normalized_data,
+                "source_row_number": statement.excluded.source_row_number,
+                "imported_at": statement.excluded.imported_at,
+            },
+        )
+        db.execute(statement)
+    return len(values)
+
+
 @router.post("/{batch_id}/accept")
 def accept_import(batch_id: UUID, request: Request,
                   db: Session = Depends(get_db),
@@ -353,14 +420,17 @@ def accept_import(batch_id: UUID, request: Request,
     if batch.status != "validated":
         raise HTTPException(status_code=409, detail="Only fully validated batches can be accepted.")
     now = datetime.now(timezone.utc)
+    promoted_count = _promote_reporting_facts(db, batch, now)
     batch.status = "accepted"
     batch.accepted_by_user_id = principal.user.id
     batch.accepted_at = now
     _audit(db, request, principal, "import.accepted", batch.id,
-           {"report_type": batch.report_type, "row_count": batch.row_count, "file_sha256": batch.file_sha256})
+           {"report_type": batch.report_type, "row_count": batch.row_count, "promoted_count": promoted_count, "file_sha256": batch.file_sha256})
     db.commit()
     db.refresh(batch)
-    return _batch_dict(batch)
+    result = _batch_dict(batch)
+    result["promoted_count"] = promoted_count
+    return result
 
 
 @router.post("/{batch_id}/reject")
