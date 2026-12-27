@@ -1,5 +1,7 @@
 from uuid import uuid4
-from fastapi import FastAPI, HTTPException
+import hmac
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from .config import get_settings
 from .database import check_database
@@ -19,6 +21,19 @@ app.add_middleware(CORSMiddleware, allow_origins=settings.cors_allowed_origins,
                    allow_credentials=True, allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                    allow_headers=["Authorization", "Content-Type", "X-Request-ID", "X-CSRF-Token"],
                    expose_headers=["X-Request-ID"])
+
+
+@app.middleware("http")
+async def csrf_protection(request: Request, call_next):
+    mutating = request.method in {"POST", "PUT", "PATCH", "DELETE"}
+    login_path = f"{settings.api_prefix}/auth/login"
+    has_auth_cookie = bool(request.cookies.get("lifecare_access") or request.cookies.get("lifecare_refresh"))
+    if mutating and request.url.path.startswith(settings.api_prefix) and request.url.path != login_path and has_auth_cookie:
+        cookie_token = request.cookies.get("lifecare_csrf")
+        header_token = request.headers.get("X-CSRF-Token")
+        if not cookie_token or not header_token or not hmac.compare_digest(cookie_token, header_token):
+            return JSONResponse(status_code=403, content={"detail": "CSRF validation failed."})
+    return await call_next(request)
 
 
 @app.middleware("http")
