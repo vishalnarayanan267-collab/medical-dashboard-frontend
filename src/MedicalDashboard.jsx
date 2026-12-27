@@ -3,6 +3,7 @@ import Papa from "papaparse";
 import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
 import { loginWithPassword, getCurrentUser, logoutSession } from "./lib/lifecareApi.js";
 import LifeCareOffice from "./LifeCareOffice.jsx";
+import LifeCareImportCenter from "./LifeCareImportCenter.jsx";
 import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
@@ -1829,7 +1830,7 @@ export default function App() {
 
   const renderSection = () => {
     if (section === "home") return <HomePage dark={dark} setSection={setSection} />;
-    if (section === "upload") return <UploadCenterPage dark={dark} />;
+    if (section === "upload") return <LifeCareImportCenter dark={dark} identity={identity} />;
     if (section === "analytics") return <SalesAnalyticsPage />;
     if (section === "inventory") return <TallyInventoryPage />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;
