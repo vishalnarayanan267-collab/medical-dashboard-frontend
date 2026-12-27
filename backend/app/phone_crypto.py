@@ -32,8 +32,8 @@ def _keyring():
 
 
 def normalize_phone(phone: str) -> str:
-    value = re.sub(r"[\\s()\\-]", "", phone.strip())
-    if not re.fullmatch(r"\\+?[0-9]{7,15}", value):
+    value = re.sub(r"[\s()\-]", "", phone.strip())
+    if not re.fullmatch(r"\+?[0-9]{7,15}", value):
         raise ValueError("Enter a valid phone number with 7 to 15 digits.")
     return value
 
