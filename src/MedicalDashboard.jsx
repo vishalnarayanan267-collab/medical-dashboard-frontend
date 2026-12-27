@@ -1647,16 +1647,16 @@ const importActive = () => setActive({ status: "imported" });
                   </table>
                 </div>
                 <div className="flex items-center gap-3 mt-5">
-                  <button onClick={importActive} className="inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl transition-colors">
-                    <CheckCircle2 className="h-4 w-4" /> Imported {activeUpload.rowCount.toLocaleString("en-IN")} rows locally
-                  </button>
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-medium text-blue-800">
+                    <CheckCircle2 className="h-4 w-4" /> Preview prepared · {activeUpload.rowCount.toLocaleString("en-IN")} rows
+                  </div>
                   <button onClick={resetActive} className={`text-sm font-medium ${textSub}`}>Cancel</button>
                 </div>
               </>
             )}
             {activeUpload.status === "imported" && (
               <div className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 flex items-center gap-2 text-sm text-green-700">
-                <CheckCircle2 className="h-4 w-4" /> Import complete — available in this browser profile. Verify the totals against Tally before using them.
+                <CheckCircle2 className="h-4 w-4" /> Browser-only preview saved. No server import, mapping approval or financial reconciliation has occurred. Do not use these figures for business decisions.
               </div>
             )}
           </div>
