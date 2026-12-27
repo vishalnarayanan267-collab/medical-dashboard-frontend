@@ -742,8 +742,9 @@ def test_staff_offboarding_revokes_sessions_and_can_be_reactivated(client, accou
         assert reactivated.json()["is_active"] is True
         assert sign_in(staff_client, "offboard.staff@example.test", "Staff-Initial-Password-2026!").status_code == 200
 
+    owner_id = client.get("/api/v1/auth/me").json()["id"]
     self_deactivation = client.patch(
-        f"/api/v1/auth/users/{account['user_id']}/status",
+        f"/api/v1/auth/users/{owner_id}/status",
         json={"is_active": False},
         headers=csrf_header(client),
     )
