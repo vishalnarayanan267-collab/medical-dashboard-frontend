@@ -20,8 +20,10 @@ def _keyring():
         raise RuntimeError("Customer phone encryption is not configured.")
     try:
         encoded = json.loads(settings.customer_phone_keys_json)
-        keys = {version: base64.b64decode(value, validate=True) for version, value in encoded.items()}
-    except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        if not isinstance(encoded, dict) or not encoded:
+            raise ValueError("Keyring must be a non-empty JSON object.")
+        keys = {version: base64.b64decode(value, validate=True) for version, value in encoded.items() if isinstance(version, str) and isinstance(value, str)}
+    except (ValueError, TypeError, AttributeError, json.JSONDecodeError) as exc:
         raise RuntimeError("Customer phone encryption keyring is invalid.") from exc
     if any(len(key) != 32 for key in keys.values()):
         raise RuntimeError("Every customer phone key must be 32 bytes.")
