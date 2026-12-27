@@ -128,7 +128,15 @@ def test_login_sets_http_only_session_cookies_and_me_returns_identity(client, ow
     response = login(client, owner_account)
     assert response.status_code == 200
     assert response.json()["authenticated"] is True
-    assert "httponly" in response.headers.get("set-cookie", "").lower()
+    set_cookies = response.headers.get_list("set-cookie")
+    access_cookie = next(value.lower() for value in set_cookies if value.startswith("lifecare_access="))
+    refresh_cookie = next(value.lower() for value in set_cookies if value.startswith("lifecare_refresh="))
+    csrf_cookie = next(value.lower() for value in set_cookies if value.startswith("lifecare_csrf="))
+    assert "httponly" in access_cookie
+    assert "httponly" in refresh_cookie
+    assert "; path=/api/v1/auth" in refresh_cookie
+    assert "; path=/;" in csrf_cookie
+    assert "httponly" not in csrf_cookie
 
     identity = client.get("/api/v1/auth/me")
     assert identity.status_code == 200
