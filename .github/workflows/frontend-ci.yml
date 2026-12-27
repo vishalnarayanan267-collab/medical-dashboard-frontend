@@ -2,9 +2,9 @@ name: Frontend CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication]
   push:
-    branches: [main, feature/lifecare-bi-tally-integration]
+    branches: [main, feature/lifecare-bi-tally-integration, feature/lifecare-two-day-mvp]
 
 jobs:
   build:
@@ -15,11 +15,11 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: "22"
           cache: npm
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: npm ci
       - name: Lint
         run: npm run lint
-      - name: Build
+      - name: Production build
         run: npm run build
