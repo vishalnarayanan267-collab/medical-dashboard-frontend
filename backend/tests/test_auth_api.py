@@ -201,6 +201,7 @@ def test_owner_can_provision_staff_with_linked_profile(client, owner_account):
     assert response.json()["staff_profile_id"]
 
     with TestingSession() as db:
+        db.info["company_id"] = str(owner_account["company_id"])
         profile = db.get(StaffProfile, uuid.UUID(response.json()["staff_profile_id"]))
         assert profile is not None
         assert profile.user_id is not None
