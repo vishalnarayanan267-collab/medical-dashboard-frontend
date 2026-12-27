@@ -36,3 +36,10 @@ def test_short_password_is_rejected():
 
 def test_malformed_password_hash_fails_closed():
     assert not security.verify_password("any-password", "not-a-valid-argon2-hash")
+
+
+def test_refresh_token_prefix_is_the_persisted_session_id():
+    session_id = uuid4()
+    token = security.new_refresh_token(session_id)
+    assert token.split(".", 1)[0] == str(session_id)
+    assert security.hash_refresh_token(token) != token

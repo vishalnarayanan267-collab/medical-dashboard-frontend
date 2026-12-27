@@ -4,11 +4,29 @@ on:
   pull_request:
     branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication]
   push:
-    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication]
+    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp]
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: lifecare
+          POSTGRES_PASSWORD: ci-only
+          POSTGRES_DB: lifecare
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U lifecare -d lifecare"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql+psycopg://lifecare:ci-only@localhost:5432/lifecare
+      TEST_DATABASE_URL: postgresql+psycopg://lifecare:ci-only@localhost:5432/lifecare
+      JWT_SECRET_KEY: ci-only-test-signing-secret-not-for-deployment-2026
     defaults:
       run:
         working-directory: backend
@@ -25,9 +43,9 @@ jobs:
         run: python -m pip install -r requirements.txt
       - name: Validate migration graph
         run: python -m alembic history
-      - name: Compile PostgreSQL migration SQL without applying it
-        env:
-          DATABASE_URL: postgresql+psycopg://lifecare:ci-only@localhost:5432/lifecare
+      - name: Compile PostgreSQL migration SQL
         run: python -m alembic upgrade head --sql
-      - name: Run tests
+      - name: Apply migrations to disposable CI PostgreSQL
+        run: python -m alembic upgrade head
+      - name: Run unit and PostgreSQL API integration tests
         run: python -m pytest -q

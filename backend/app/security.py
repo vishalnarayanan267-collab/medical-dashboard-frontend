@@ -24,8 +24,9 @@ def verify_password(password: str, password_hash: str) -> bool:
         return False
 
 
-def new_refresh_token() -> str:
-    return f"{uuid4()}.{secrets.token_urlsafe(48)}"
+def new_refresh_token(session_id=None) -> str:
+    """Create an opaque refresh token bound to its persisted session UUID."""
+    return f"{session_id or uuid4()}.{secrets.token_urlsafe(48)}"
 
 
 def hash_refresh_token(token: str) -> str:

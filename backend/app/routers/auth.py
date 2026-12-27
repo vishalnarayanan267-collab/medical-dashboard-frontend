@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta, timezone
 import secrets
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..database import get_db
 from ..dependencies import Principal, get_current_principal, require_roles
-from ..models import Company, Membership, StaffProfile, User, UserSession
+from ..models import AuditEvent, Company, Membership, StaffProfile, User, UserSession
 from ..security import create_access_token, hash_password, hash_refresh_token, new_refresh_token, verify_password
 
 router = APIRouter(prefix="/auth", tags=["authentication"])
@@ -27,6 +27,18 @@ class LoginInput(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return value.strip().lower()
+
+
+class PasswordChangeInput(BaseModel):
+    current_password: str = Field(min_length=1, max_length=1024)
+    new_password: str = Field(min_length=12, max_length=1024)
+
+    @field_validator("new_password")
+    @classmethod
+    def new_password_must_differ(cls, value: str) -> str:
+        if len(value) < 12:
+            raise ValueError("New password must contain at least 12 characters.")
+        return value
 
 
 class ProvisionUserInput(BaseModel):
@@ -54,13 +66,13 @@ def _set_auth_cookies(response: Response, access_token: str, refresh_token: str)
     response.set_cookie(REFRESH_COOKIE, refresh_token, httponly=True, secure=_secure_cookie(),
                         samesite="lax", path=f"{settings.api_prefix}/auth", max_age=settings.refresh_token_days * 86400)
     response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=_secure_cookie(),
-                        samesite="lax", path=f"{settings.api_prefix}/auth", max_age=settings.refresh_token_days * 86400)
+                        samesite="lax", path="/", max_age=settings.refresh_token_days * 86400)
 
 
 def _clear_auth_cookies(response: Response) -> None:
     response.delete_cookie(ACCESS_COOKIE, path=settings.api_prefix, secure=_secure_cookie(), httponly=True, samesite="lax")
     response.delete_cookie(REFRESH_COOKIE, path=f"{settings.api_prefix}/auth", secure=_secure_cookie(), httponly=True, samesite="lax")
-    response.delete_cookie(CSRF_COOKIE, path=f"{settings.api_prefix}/auth", secure=_secure_cookie(), httponly=False, samesite="lax")
+    response.delete_cookie(CSRF_COOKIE, path="/", secure=_secure_cookie(), httponly=False, samesite="lax")
 
 
 def _require_csrf(request: Request) -> None:
@@ -86,9 +98,10 @@ def login(payload: LoginInput, response: Response, db: Session = Depends(get_db)
     if len(memberships) != 1:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="No unique active company membership is available.")
     membership, company = memberships[0]
-    refresh_token = new_refresh_token()
+    session_id = uuid4()
+    refresh_token = new_refresh_token(session_id)
     now = datetime.now(timezone.utc)
-    session = UserSession(user_id=user.id, company_id=company.id, membership_id=membership.id,
+    session = UserSession(id=session_id, user_id=user.id, company_id=company.id, membership_id=membership.id,
                           refresh_token_hash=hash_refresh_token(refresh_token),
                           expires_at=now + timedelta(days=settings.refresh_token_days), last_used_at=now)
     db.add(session)
@@ -131,7 +144,7 @@ def refresh(request: Request, response: Response, db: Session = Depends(get_db))
         db.commit()
         _clear_auth_cookies(response)
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account access is inactive.")
-    rotated = new_refresh_token()
+    rotated = new_refresh_token(session.id)
     session.refresh_token_hash, session.last_used_at = hash_refresh_token(rotated), now
     db.commit()
     _set_auth_cookies(response, _issue_access(session), rotated)
@@ -151,6 +164,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
         except ValueError:
             pass
     _clear_auth_cookies(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
 
@@ -162,6 +176,48 @@ def me(principal: Principal = Depends(get_current_principal), db: Session = Depe
             "display_name": principal.user.display_name, "role": principal.membership.role,
             "company": principal.company.name, "staff_profile_id": str(profile.id) if profile else None}
 
+
+
+
+@router.post("/change-password")
+def change_password(payload: PasswordChangeInput, request: Request, response: Response,
+                    db: Session = Depends(get_db),
+                    principal: Principal = Depends(get_current_principal)):
+    _require_csrf(request)
+    if not verify_password(payload.current_password, principal.user.password_hash):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect.")
+    if payload.current_password == payload.new_password:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                            detail="Choose a new password different from your current password.")
+
+    now = datetime.now(timezone.utc)
+    principal.user.password_hash = hash_password(payload.new_password)
+    principal.user.password_changed_at = now
+
+    other_sessions = db.scalars(select(UserSession).where(
+        UserSession.user_id == principal.user.id,
+        UserSession.id != principal.session.id,
+        UserSession.revoked_at.is_(None),
+    )).all()
+    for session in other_sessions:
+        session.revoked_at = now
+
+    rotated = new_refresh_token(principal.session.id)
+    principal.session.refresh_token_hash = hash_refresh_token(rotated)
+    principal.session.last_used_at = now
+    db.add(AuditEvent(
+        company_id=principal.company.id,
+        actor_user_id=principal.user.id,
+        action="auth.password_changed",
+        resource_type="user",
+        resource_id=str(principal.user.id),
+        outcome="success",
+        request_id=request.headers.get("X-Request-ID") or str(uuid4()),
+        metadata_json={"other_sessions_revoked": len(other_sessions)},
+    ))
+    db.commit()
+    _set_auth_cookies(response, _issue_access(principal.session), rotated)
+    return {"changed": True, "other_sessions_revoked": len(other_sessions)}
 
 @router.post("/users", status_code=status.HTTP_201_CREATED)
 def provision_user(payload: ProvisionUserInput, db: Session = Depends(get_db),
