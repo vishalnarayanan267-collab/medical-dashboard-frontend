@@ -102,3 +102,10 @@ export function getOfficeSummary() {
 export function getOfficeActivity() {
   return request("/office/activity");
 }
+
+export function changeOwnPassword(currentPassword, newPassword) {
+  return request("/auth/change-password", {
+    method: "POST",
+    body: { current_password: currentPassword, new_password: newPassword },
+  });
+}
