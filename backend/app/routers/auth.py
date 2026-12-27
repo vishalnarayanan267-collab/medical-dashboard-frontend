@@ -151,6 +151,7 @@ def logout(request: Request, response: Response, db: Session = Depends(get_db)):
         except ValueError:
             pass
     _clear_auth_cookies(response)
+    response.status_code = status.HTTP_204_NO_CONTENT
     return response
 
 
