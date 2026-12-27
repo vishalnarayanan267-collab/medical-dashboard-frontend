@@ -367,16 +367,8 @@ def test_postgres_rls_isolates_company_rows_even_without_query_filters(account):
 
     with TestingSession() as db:
         db.info["company_id"] = str(account["company_id"])
-        db.add(Task(
-            company_id=account["company_id"],
-            title="LifeCare private task",
-            created_by_user_id=__import__("uuid").uuid4(),
-            status="open",
-        ))
-        # Use a real user foreign key for the task.
-        db.rollback()
         owner = db.execute(
-            __import__("sqlalchemy").select(User).where(User.email_normalized == account["email"])
+            select(User).where(User.email_normalized == account["email"])
         ).scalar_one()
         db.add(Task(
             company_id=account["company_id"],
@@ -389,7 +381,7 @@ def test_postgres_rls_isolates_company_rows_even_without_query_filters(account):
     with TestingSession() as db:
         db.info["company_id"] = str(other_company_id)
         owner = db.execute(
-            __import__("sqlalchemy").select(User).where(User.email_normalized == account["email"])
+            select(User).where(User.email_normalized == account["email"])
         ).scalar_one()
         db.add(Task(
             company_id=other_company_id,
