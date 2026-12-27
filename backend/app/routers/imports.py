@@ -219,6 +219,8 @@ def create_financial_year(payload: FinancialYearInput, request: Request,
     if not isinstance(label, str) or not re.fullmatch(r"\\d{4}-\\d{2}", label):
         raise HTTPException(status_code=422, detail="Financial year label must use YYYY-YY format.")
     start_year = int(label[:4])
+    if start_year < 1900 or start_year > 9998:
+        raise HTTPException(status_code=422, detail="Financial year is outside the supported date range.")
     if label != f"{start_year}-{(start_year + 1) % 100:02d}":
         raise HTTPException(status_code=422, detail="Financial year label must represent consecutive years.")
     start_date = date(start_year, 4, 1)
@@ -281,6 +283,8 @@ async def upload_import(
     ))
     if fy is None:
         raise HTTPException(status_code=404, detail="Financial year not found.")
+    if fy.is_closed:
+        raise HTTPException(status_code=409, detail="Closed financial years cannot receive new imports.")
     digest = hashlib.sha256(raw).hexdigest()
     duplicate = db.scalar(select(ImportBatch).where(
         ImportBatch.company_id == principal.company.id,
