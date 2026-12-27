@@ -173,6 +173,7 @@ def test_refresh_rotates_token_and_replay_revokes_session(client, owner_account)
 
 def test_refresh_and_logout_require_csrf(client, owner_account):
     assert login(client, owner_account).status_code == 200
+    client.headers.pop("X-CSRF-Token", None)
     assert client.post("/api/v1/auth/refresh").status_code == 403
     assert client.post("/api/v1/auth/logout").status_code == 403
 
