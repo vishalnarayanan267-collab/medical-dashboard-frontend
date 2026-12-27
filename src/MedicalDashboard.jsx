@@ -1240,7 +1240,7 @@ export default function App() {
         <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} identity={identity} onLogout={handleLogout} />
         <main className="p-4 sm:p-6">
           <div className={`mb-4 rounded-xl border px-4 py-3 text-sm ${dark ? "border-amber-900 bg-amber-950/40 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
-            <strong>Controlled preview environment.</strong> Financial reports show only owner-accepted imports; acceptance does not replace Tally reconciliation. Use synthetic data until production hosting, encryption keys, backups and operational controls are approved.
+            <strong>Controlled preview environment.</strong> Financial reports show only owner-reconciled imports; control totals are matched before promotion. Use synthetic data until production hosting, encryption keys, backups and operational controls are approved.
           </div>
           {renderSection()}
         </main>
