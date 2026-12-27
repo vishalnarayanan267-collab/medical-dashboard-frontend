@@ -52,9 +52,9 @@ def _set_auth_cookies(response: Response, access_token: str, refresh_token: str)
     response.set_cookie(ACCESS_COOKIE, access_token, httponly=True, secure=_secure_cookie(),
                         samesite="lax", path=settings.api_prefix, max_age=settings.jwt_access_token_minutes * 60)
     response.set_cookie(REFRESH_COOKIE, refresh_token, httponly=True, secure=_secure_cookie(),
-                        samesite="lax", path="/", max_age=settings.refresh_token_days * 86400)
-    response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=_secure_cookie(),
                         samesite="lax", path=f"{settings.api_prefix}/auth", max_age=settings.refresh_token_days * 86400)
+    response.set_cookie(CSRF_COOKIE, csrf, httponly=False, secure=_secure_cookie(),
+                        samesite="lax", path="/", max_age=settings.refresh_token_days * 86400)
 
 
 def _clear_auth_cookies(response: Response) -> None:
