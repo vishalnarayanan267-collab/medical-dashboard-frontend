@@ -69,6 +69,7 @@ class StaffProfile(Base):
     __table_args__ = (
         UniqueConstraint("user_id"),
         UniqueConstraint("company_id", "employee_code"),
+        UniqueConstraint("company_id", "id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
