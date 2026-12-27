@@ -151,7 +151,7 @@ def test_refresh_rotates_token_and_replay_revokes_session(client, owner_account)
     assert old_refresh
 
     refreshed = client.post("/api/v1/auth/refresh", headers=csrf_header(client))
-    assert refreshed.status_code == 200
+    assert refreshed.status_code == 200, refreshed.text
     new_refresh = client.cookies.get("lifecare_refresh")
     assert new_refresh and new_refresh != old_refresh
 
@@ -168,7 +168,7 @@ def test_refresh_and_logout_require_csrf(client, owner_account):
     assert client.post("/api/v1/auth/logout").status_code == 403
 
     logged_out = client.post("/api/v1/auth/logout", headers=csrf_header(client))
-    assert logged_out.status_code == 204
+    assert logged_out.status_code == 204, f"status={logged_out.status_code}, body={logged_out.text}"
     assert client.get("/api/v1/auth/me").status_code == 401
 
 
