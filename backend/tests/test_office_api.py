@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.database import get_db
-from app.models import Company, Customer, FinancialYear, ImportBatch, ImportRow, Membership, ReportingFact, StaffProfile, Task, User
+from app.models import AuditEvent, Company, Customer, FinancialYear, ImportBatch, ImportRow, Membership, ReportingFact, StaffProfile, Task, User
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
@@ -675,3 +675,27 @@ def test_failed_import_can_be_retried_with_corrected_column_mapping(client, acco
     assert retried.status_code == 201, retried.text
     assert retried.json()["id"] == failed.json()["id"]
     assert retried.json()["status"] == "validated"
+
+
+
+def test_audit_events_are_append_only_in_postgres(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    created = client.post("/api/v1/office/tasks", json={"title": "Immutable audit test"})
+    assert created.status_code == 201, created.text
+    with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
+        event = db.scalar(select(AuditEvent).where(
+            AuditEvent.company_id == account["company_id"],
+            AuditEvent.resource_type == "task",
+        ).order_by(AuditEvent.created_at.desc()))
+        assert event is not None
+        event_id = event.id
+        with pytest.raises(DBAPIError):
+            db.execute(update(AuditEvent).where(AuditEvent.id == event_id).values(action="tampered"))
+            db.commit()
+        db.rollback()
+        with pytest.raises(DBAPIError):
+            db.execute(delete(AuditEvent).where(AuditEvent.id == event_id))
+            db.commit()
+        db.rollback()
+        assert db.scalar(select(AuditEvent.id).where(AuditEvent.id == event_id)) == event_id
