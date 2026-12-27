@@ -23,8 +23,8 @@ const REPORTS = {
   },
   inventory: {
     label: "Inventory snapshot",
-    required: ["item_code", "item_name", "quantity", "unit", "rate"],
-    optional: ["stock_value", "as_of_date"],
+    required: ["item_code", "item_name", "quantity", "unit", "rate", "as_of_date"],
+    optional: ["stock_value"],
   },
 };
 
