@@ -1,4 +1,5 @@
 from datetime import date, datetime, timezone
+from decimal import Decimal
 from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
@@ -9,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..dependencies import Principal, get_current_principal, require_roles
-from ..models import AuditEvent, StaffProfile, Task, User
+from ..models import AuditEvent, Expense, StaffProfile, Task, User
 
 router = APIRouter(prefix="/office", tags=["office operations"])
 
@@ -46,6 +47,40 @@ class TaskUpdate(BaseModel):
             raise ValueError("Task title must contain at least three non-space characters.")
         return value
 
+
+
+
+
+class ExpenseCreate(BaseModel):
+    category: str = Field(min_length=2, max_length=60, pattern="^(travel|fuel|food|office_supplies|communication|other)$")
+    description: str = Field(min_length=3, max_length=1000)
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    expense_date: date
+    staff_profile_id: UUID | None = None
+
+
+class ExpenseDecision(BaseModel):
+    decision: str = Field(pattern="^(approve|reject)$")
+    note: str | None = Field(default=None, max_length=500)
+
+
+def _expense_dict(expense: Expense, staff: StaffProfile | None = None):
+    return {
+        "id": str(expense.id),
+        "category": expense.category,
+        "description": expense.description,
+        "amount": format(expense.amount, ".2f"),
+        "currency": "INR",
+        "expense_date": expense.expense_date.isoformat(),
+        "status": expense.status,
+        "staff_profile_id": str(expense.staff_profile_id) if expense.staff_profile_id else None,
+        "staff_name": staff.full_name if staff else None,
+        "submitted_by_user_id": str(expense.submitted_by_user_id),
+        "approved_by_user_id": str(expense.approved_by_user_id) if expense.approved_by_user_id else None,
+        "approved_at": expense.approved_at.isoformat() if expense.approved_at else None,
+        "decision_note": expense.decision_note,
+        "created_at": expense.created_at.isoformat() if expense.created_at else None,
+    }
 
 def _write_audit(db: Session, request: Request, principal: Principal, action: str, resource: str, resource_id: str):
     db.add(AuditEvent(
@@ -246,3 +281,104 @@ def office_activity(principal: Principal = Depends(require_roles("owner", "admin
         "actor_name": actor_name or "System",
         "created_at": event.created_at.isoformat() if event.created_at else None,
     } for event, actor_name in rows]
+
+
+@router.get("/expenses")
+def list_expenses(principal: Principal = Depends(get_current_principal), db: Session = Depends(get_db)):
+    query = (
+        select(Expense, StaffProfile)
+        .outerjoin(StaffProfile, (StaffProfile.id == Expense.staff_profile_id) &
+                   (StaffProfile.company_id == Expense.company_id))
+        .where(Expense.company_id == principal.company.id)
+        .order_by(Expense.expense_date.desc(), Expense.created_at.desc())
+    )
+    if principal.membership.role == "staff":
+        own_profile_id = db.scalar(select(StaffProfile.id).where(
+            StaffProfile.company_id == principal.company.id,
+            StaffProfile.user_id == principal.user.id,
+        ))
+        query = query.where(
+            (Expense.submitted_by_user_id == principal.user.id) |
+            (Expense.staff_profile_id == own_profile_id if own_profile_id else Expense.submitted_by_user_id == principal.user.id)
+        )
+    rows = db.execute(query).all()
+    return [_expense_dict(expense, staff) for expense, staff in rows]
+
+
+@router.post("/expenses", status_code=status.HTTP_201_CREATED)
+def create_expense(payload: ExpenseCreate, request: Request,
+                   db: Session = Depends(get_db),
+                   principal: Principal = Depends(require_roles("owner", "admin", "reviewer", "staff"))):
+    staff_profile_id = payload.staff_profile_id
+    if principal.membership.role == "staff":
+        own_profile_id = db.scalar(select(StaffProfile.id).where(
+            StaffProfile.company_id == principal.company.id,
+            StaffProfile.user_id == principal.user.id,
+            StaffProfile.is_active.is_(True),
+        ))
+        if own_profile_id is None:
+            raise HTTPException(status_code=422, detail="Your active staff profile is required to submit an expense.")
+        if staff_profile_id is not None and staff_profile_id != own_profile_id:
+            raise HTTPException(status_code=403, detail="You may submit expenses only for your own staff profile.")
+        staff_profile_id = own_profile_id
+    elif staff_profile_id is not None:
+        staff_exists = db.scalar(select(StaffProfile.id).where(
+            StaffProfile.id == staff_profile_id,
+            StaffProfile.company_id == principal.company.id,
+            StaffProfile.is_active.is_(True),
+        ))
+        if staff_exists is None:
+            raise HTTPException(status_code=422, detail="Expense staff profile is not active in this company.")
+
+    expense = Expense(
+        company_id=principal.company.id,
+        staff_profile_id=staff_profile_id,
+        submitted_by_user_id=principal.user.id,
+        category=payload.category,
+        description=payload.description.strip(),
+        amount=payload.amount,
+        expense_date=payload.expense_date,
+        status="submitted",
+    )
+    db.add(expense)
+    db.flush()
+    _write_audit(db, request, principal, "expense.submitted", "expense", str(expense.id))
+    db.commit()
+    db.refresh(expense)
+    staff = db.scalar(select(StaffProfile).where(
+        StaffProfile.id == expense.staff_profile_id,
+        StaffProfile.company_id == principal.company.id,
+    )) if expense.staff_profile_id else None
+    return _expense_dict(expense, staff)
+
+
+@router.post("/expenses/{expense_id}/decision")
+def decide_expense(expense_id: UUID, payload: ExpenseDecision, request: Request,
+                   db: Session = Depends(get_db),
+                   principal: Principal = Depends(require_roles("owner", "admin", "reviewer"))):
+    expense = db.scalar(select(Expense).where(
+        Expense.id == expense_id,
+        Expense.company_id == principal.company.id,
+    ).with_for_update())
+    if expense is None:
+        raise HTTPException(status_code=404, detail="Expense not found.")
+    if expense.status != "submitted":
+        raise HTTPException(status_code=409, detail="Only submitted expenses can be reviewed.")
+    if expense.submitted_by_user_id == principal.user.id:
+        raise HTTPException(status_code=403, detail="You cannot approve or reject your own expense.")
+
+    now = datetime.now(timezone.utc)
+    expense.status = "approved" if payload.decision == "approve" else "rejected"
+    expense.decision_note = payload.note.strip() if payload.note else None
+    if payload.decision == "approve":
+        expense.approved_by_user_id = principal.user.id
+        expense.approved_at = now
+    _write_audit(db, request, principal, f"expense.{expense.status}", "expense", str(expense.id))
+    db.commit()
+    db.refresh(expense)
+    staff = db.scalar(select(StaffProfile).where(
+        StaffProfile.id == expense.staff_profile_id,
+        StaffProfile.company_id == principal.company.id,
+    )) if expense.staff_profile_id else None
+    return _expense_dict(expense, staff)
+
