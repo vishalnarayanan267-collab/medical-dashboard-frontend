@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  changeOwnPassword,
   createOfficeTask,
   getOfficeActivity,
   getOfficeSummary,
@@ -35,6 +36,7 @@ export default function LifeCareOffice({ identity }) {
   const [notice, setNotice] = useState("");
   const [taskForm, setTaskForm] = useState({ title: "", description: "", assigned_staff_profile_id: "", due_date: "" });
   const [staffForm, setStaffForm] = useState({ email: "", display_name: "", initial_password: "", employee_code: "", designation: "" });
+  const [passwordForm, setPasswordForm] = useState({ current_password: "", new_password: "", confirm_password: "" });
 
   const role = identity?.role || "staff";
   const canAssign = ["owner", "admin", "reviewer"].includes(role);
@@ -62,6 +64,26 @@ export default function LifeCareOffice({ identity }) {
   }, [canAssign]);
 
   useEffect(() => { load(); }, [load]);
+
+  const submitPassword = async (event) => {
+    event.preventDefault();
+    setError("");
+    setNotice("");
+    if (passwordForm.new_password !== passwordForm.confirm_password) {
+      setError("The new password and confirmation do not match.");
+      return;
+    }
+    setSaving(true);
+    try {
+      const result = await changeOwnPassword(passwordForm.current_password, passwordForm.new_password);
+      setPasswordForm({ current_password: "", new_password: "", confirm_password: "" });
+      setNotice(`Password changed. ${result.other_sessions_revoked} other session(s) signed out.`);
+    } catch (err) {
+      setError(err.message || "Could not change password.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const submitTask = async (event) => {
     event.preventDefault();
@@ -93,7 +115,7 @@ export default function LifeCareOffice({ identity }) {
     try {
       await provisionOfficeStaff({ ...staffForm, role: "staff" });
       setStaffForm({ email: "", display_name: "", initial_password: "", employee_code: "", designation: "" });
-      setNotice("Staff account created. Share the initial password securely and ask the employee to change it through the approved process when that feature is available.");
+      setNotice("Staff account created. Share the initial password through a secure channel and ask the employee to sign in and change it in Account security.");
       await load();
     } catch (err) {
       setError(err.message || "Could not create this staff account.");
@@ -138,6 +160,15 @@ export default function LifeCareOffice({ identity }) {
         <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Open tasks</p><p className="mt-1 text-2xl font-bold text-slate-900">{summary?.open_tasks ?? tasks.filter((task) => task.status === "open").length}</p></div>
         <div className="rounded-xl border border-slate-200 bg-white p-4"><p className="text-xs text-slate-500">Overdue tasks</p><p className="mt-1 text-2xl font-bold text-slate-900">{summary?.overdue_tasks ?? 0}</p></div>
       </div>
+
+      <Panel title="Account security" subtitle="Change your own password. Other active sessions will be signed out automatically.">
+        <form onSubmit={submitPassword} className="grid gap-3 sm:grid-cols-2">
+          <input className={fieldClass} required type="password" autoComplete="current-password" placeholder="Current password" value={passwordForm.current_password} onChange={(e) => setPasswordForm({ ...passwordForm, current_password: e.target.value })} />
+          <input className={fieldClass} required type="password" minLength={12} autoComplete="new-password" placeholder="New password (minimum 12 characters)" value={passwordForm.new_password} onChange={(e) => setPasswordForm({ ...passwordForm, new_password: e.target.value })} />
+          <input className={fieldClass} required type="password" minLength={12} autoComplete="new-password" placeholder="Confirm new password" value={passwordForm.confirm_password} onChange={(e) => setPasswordForm({ ...passwordForm, confirm_password: e.target.value })} />
+          <div><button disabled={saving} className={buttonClass}>{saving ? "Saving…" : "Change password"}</button></div>
+        </form>
+      </Panel>
 
       {canProvision && (
         <Panel title="Create staff account" subtitle="Owner/admin only. The initial password is sent once in this form and is never displayed again by the workspace.">
