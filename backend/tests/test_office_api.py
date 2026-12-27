@@ -748,3 +748,17 @@ def test_staff_offboarding_revokes_sessions_and_can_be_reactivated(client, accou
         headers=csrf_header(client),
     )
     assert self_deactivation.status_code == 409
+
+
+def test_global_csrf_middleware_protects_all_cookie_mutations(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    token = client.cookies.get("lifecare_csrf")
+    client.headers.pop("X-CSRF-Token", None)
+    blocked = client.post("/api/v1/office/tasks", json={"title": "CSRF blocked task"})
+    assert blocked.status_code == 403
+    allowed = client.post(
+        "/api/v1/office/tasks",
+        json={"title": "CSRF protected task"},
+        headers={"X-CSRF-Token": token},
+    )
+    assert allowed.status_code == 201, allowed.text
