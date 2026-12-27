@@ -287,7 +287,7 @@ class AuthRateLimit(Base):
 class ReportingFact(Base):
     __tablename__ = "reporting_facts"
     __table_args__ = (
-        UniqueConstraint("company_id", "financial_year_id", "report_type", "business_key"),
+        UniqueConstraint("company_id", "financial_year_id", "report_type", "business_key", name="uq_reporting_fact_key"),
         ForeignKeyConstraint(
             ["company_id", "financial_year_id"],
             ["financial_years.company_id", "financial_years.id"],
