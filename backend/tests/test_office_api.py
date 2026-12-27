@@ -570,8 +570,10 @@ def test_inventory_import_requires_snapshot_date_and_reports_latest_snapshot(cli
     )
     assert uploaded.status_code == 201, uploaded.text
     assert uploaded.json()["status"] == "validated"
-    accepted = client.post(f"/api/v1/imports/{uploaded.json()['id']}/accept")
+    accepted = client.post("/api/v1/imports/" + uploaded.json()["id"] + "/accept")
     assert accepted.status_code == 200
+    reconciled = client.post("/api/v1/imports/" + uploaded.json()["id"] + "/reconcile", json={"control_row_count": 2, "control_total": "16000.00"})
+    assert reconciled.status_code == 200, reconciled.text
     inventory = client.get(f"/api/v1/reports/inventory?financial_year_id={fy_id}")
     assert inventory.status_code == 200
     assert inventory.json()["as_of_date"] == "2026-12-20"
