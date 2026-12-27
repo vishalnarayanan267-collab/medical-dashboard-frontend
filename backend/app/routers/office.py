@@ -2,7 +2,7 @@ from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -19,6 +19,14 @@ class TaskCreate(BaseModel):
     assigned_staff_profile_id: UUID | None = None
     due_date: date | None = None
 
+    @field_validator("title")
+    @classmethod
+    def title_must_contain_text(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Task title must contain at least three non-space characters.")
+        return value
+
 
 class TaskUpdate(BaseModel):
     title: str | None = Field(default=None, min_length=3, max_length=200)
@@ -26,6 +34,16 @@ class TaskUpdate(BaseModel):
     assigned_staff_profile_id: UUID | None = None
     due_date: date | None = None
     status: str | None = Field(default=None, pattern="^(open|in_progress|done|cancelled)$")
+
+    @field_validator("title")
+    @classmethod
+    def updated_title_must_contain_text(cls, value: str | None) -> str | None:
+        if value is None:
+            return value
+        value = value.strip()
+        if len(value) < 3:
+            raise ValueError("Task title must contain at least three non-space characters.")
+        return value
 
 
 def _write_audit(db: Session, request: Request, principal: Principal, action: str, resource: str, resource_id: str):
