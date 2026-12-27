@@ -9,7 +9,6 @@ import hashlib
 import io
 import json
 from datetime import date, datetime, timezone
-import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -27,7 +26,7 @@ router = APIRouter(prefix="/imports", tags=["financial data imports"])
 
 
 class FinancialYearInput(BaseModel):
-    label: str = Field(pattern=r"^\\d{4}-\\d{2}$")
+    label: str = Field(pattern=r"^\d{4}-\d{2}$")
 
 MAX_FILE_BYTES = 8 * 1024 * 1024
 MAX_ROWS = 10_000
