@@ -26,6 +26,12 @@ from ..models import AuditEvent, FinancialYear, ImportBatch, ImportRow, Reportin
 router = APIRouter(prefix="/imports", tags=["financial data imports"])
 
 
+class ReconciliationInput(BaseModel):
+    control_row_count: int = Field(ge=0, le=10000)
+    control_total: Decimal = Field(ge=0, max_digits=14, decimal_places=2)
+    note: str | None = Field(default=None, max_length=500)
+
+
 class FinancialYearInput(BaseModel):
     label: str = Field(min_length=7, max_length=7)
 
@@ -222,6 +228,12 @@ def _batch_dict(batch: ImportBatch):
         "uploaded_by_user_id": str(batch.uploaded_by_user_id),
         "accepted_by_user_id": str(batch.accepted_by_user_id) if batch.accepted_by_user_id else None,
         "accepted_at": batch.accepted_at.isoformat() if batch.accepted_at else None,
+        "reconciliation_status": batch.reconciliation_status,
+        "control_row_count": batch.control_row_count,
+        "control_total": format(batch.control_total, ".2f") if batch.control_total is not None else None,
+        "reconciled_by_user_id": str(batch.reconciled_by_user_id) if batch.reconciled_by_user_id else None,
+        "reconciled_at": batch.reconciled_at.isoformat() if batch.reconciled_at else None,
+        "reconciliation_summary": batch.reconciliation_summary,
         "created_at": batch.created_at.isoformat() if batch.created_at else None,
     }
 
@@ -420,12 +432,69 @@ def accept_import(batch_id: UUID, request: Request,
     if batch.status != "validated":
         raise HTTPException(status_code=409, detail="Only fully validated batches can be accepted.")
     now = datetime.now(timezone.utc)
-    promoted_count = _promote_reporting_facts(db, batch, now)
     batch.status = "accepted"
     batch.accepted_by_user_id = principal.user.id
     batch.accepted_at = now
     _audit(db, request, principal, "import.accepted", batch.id,
-           {"report_type": batch.report_type, "row_count": batch.row_count, "promoted_count": promoted_count, "file_sha256": batch.file_sha256})
+           {"report_type": batch.report_type, "row_count": batch.row_count, "file_sha256": batch.file_sha256})
+    db.commit()
+    db.refresh(batch)
+    return _batch_dict(batch)
+
+
+@router.post("/{batch_id}/reconcile")
+def reconcile_import(batch_id: UUID, payload: ReconciliationInput, request: Request,
+                     db: Session = Depends(get_db),
+                     principal: Principal = Depends(require_roles("owner"))):
+    batch = db.scalar(select(ImportBatch).where(
+        ImportBatch.id == batch_id, ImportBatch.company_id == principal.company.id,
+    ).with_for_update())
+    if batch is None:
+        raise HTTPException(status_code=404, detail="Import batch not found.")
+    if batch.status != "accepted":
+        raise HTTPException(status_code=409, detail="Only accepted batches can be reconciled.")
+    if batch.reconciliation_status == "matched":
+        raise HTTPException(status_code=409, detail="This batch has already been reconciled.")
+    rows = db.scalars(
+        select(ImportRow).where(ImportRow.import_id == batch.id).order_by(ImportRow.source_row_number)
+    ).all()
+    if len(rows) != batch.row_count:
+        raise HTTPException(status_code=409, detail="Staged rows are incomplete; reconciliation was stopped.")
+
+    imported_total = Decimal("0")
+    for row in rows:
+        data = row.normalized_data
+        if batch.report_type == "receipts":
+            imported_total += Decimal(str(data.get("amount") or "0"))
+        elif batch.report_type == "inventory":
+            if data.get("stock_value") is not None:
+                imported_total += Decimal(str(data["stock_value"]))
+            else:
+                imported_total += Decimal(str(data.get("quantity") or "0")) * Decimal(str(data.get("rate") or "0"))
+        else:
+            imported_total += Decimal(str(data.get("total_amount") or "0"))
+
+    matched = payload.control_row_count == batch.row_count and abs(payload.control_total - imported_total) <= Decimal("0.01")
+    now = datetime.now(timezone.utc)
+    batch.control_row_count = payload.control_row_count
+    batch.control_total = payload.control_total
+    batch.reconciliation_status = "matched" if matched else "mismatch"
+    batch.reconciled_by_user_id = principal.user.id if matched else None
+    batch.reconciled_at = now if matched else None
+    batch.reconciliation_summary = {
+        "control_row_count": payload.control_row_count,
+        "imported_row_count": batch.row_count,
+        "control_total": format(payload.control_total, ".2f"),
+        "imported_total": format(imported_total.quantize(Decimal("0.01")), ".2f"),
+        "matched": matched,
+        "note": payload.note.strip() if payload.note else None,
+    }
+    promoted_count = 0
+    if matched:
+        promoted_count = _promote_reporting_facts(db, batch, now)
+    _audit(db, request, principal, "import.reconciled" if matched else "import.reconciliation_mismatch",
+           batch.id, {"report_type": batch.report_type, "row_count": batch.row_count,
+                      "promoted_count": promoted_count, "matched": matched})
     db.commit()
     db.refresh(batch)
     result = _batch_dict(batch)
