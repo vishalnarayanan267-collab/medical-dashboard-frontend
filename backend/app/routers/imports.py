@@ -511,7 +511,7 @@ def reject_import(batch_id: UUID, request: Request,
     ).with_for_update())
     if batch is None:
         raise HTTPException(status_code=404, detail="Import batch not found.")
-    if batch.status not in {"validated", "failed"}:
+    if batch.status not in {"validated", "failed", "accepted"} or batch.reconciliation_status == "matched":
         raise HTTPException(status_code=409, detail="This import batch cannot be rejected in its current state.")
     db.query(ImportRow).filter(ImportRow.import_id == batch.id).delete(synchronize_session=False)
     batch.status = "rejected"
