@@ -142,6 +142,12 @@ class ImportBatch(Base):
     validation_summary: Mapped[dict] = mapped_column(JSON_DOCUMENT, nullable=False, default=dict)
     accepted_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconciliation_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    control_row_count: Mapped[int | None] = mapped_column(Integer)
+    control_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    reconciled_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+    reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconciliation_summary: Mapped[dict] = mapped_column(JSON_DOCUMENT, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
