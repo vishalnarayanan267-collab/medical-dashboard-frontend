@@ -70,7 +70,11 @@ def client():
 
 
 def sign_in(client, email, password):
-    return client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    token = client.cookies.get("lifecare_csrf")
+    if token:
+        client.headers.update({"X-CSRF-Token": token})
+    return response
 
 
 def csrf(client):
