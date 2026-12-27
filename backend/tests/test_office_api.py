@@ -20,7 +20,7 @@ from app.security import hash_password
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 TABLES = (
-    "user_sessions", "expenses", "reminder_drafts", "tasks", "audit_events", "import_rows",
+    "user_sessions", "auth_rate_limits", "expenses", "reminder_drafts", "tasks", "audit_events", "import_rows",
     "imports", "customers", "financial_years", "staff_profiles", "memberships",
     "users", "companies",
 )
