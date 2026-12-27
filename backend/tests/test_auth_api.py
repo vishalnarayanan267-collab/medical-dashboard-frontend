@@ -194,3 +194,37 @@ def test_owner_can_provision_staff_with_linked_profile(client, owner_account):
         assert profile is not None
         assert profile.user_id is not None
         assert profile.company_id == owner_account["company_id"]
+
+
+def test_password_change_rotates_current_token_and_revokes_other_sessions(client, owner_account):
+    assert login(client, owner_account).status_code == 200
+    with TestClient(app) as other_client:
+        assert login(other_client, owner_account).status_code == 200
+        old_refresh = client.cookies.get("lifecare_refresh")
+        changed = client.post(
+            "/api/v1/auth/change-password",
+            json={
+                "current_password": owner_account["password"],
+                "new_password": "New-Owner-Password-2027!",
+            },
+            headers=csrf_header(client),
+        )
+        assert changed.status_code == 200, changed.text
+        assert changed.json()["changed"] is True
+        assert changed.json()["other_sessions_revoked"] == 1
+        assert client.cookies.get("lifecare_refresh") != old_refresh
+        assert client.get("/api/v1/auth/me").status_code == 200
+        assert other_client.get("/api/v1/auth/me").status_code == 401
+
+    logged_out = client.post("/api/v1/auth/logout", headers=csrf_header(client))
+    assert logged_out.status_code == 204
+    old_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": owner_account["email"], "password": owner_account["password"]},
+    )
+    assert old_login.status_code == 401
+    new_login = client.post(
+        "/api/v1/auth/login",
+        json={"email": owner_account["email"], "password": "New-Owner-Password-2027!"},
+    )
+    assert new_login.status_code == 200
