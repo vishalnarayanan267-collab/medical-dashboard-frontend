@@ -612,8 +612,8 @@ def test_mismatched_tally_control_total_does_not_promote_reporting_facts(client,
         "total_amount": "Total", "outstanding_amount": "Balance",
     }
     csv_bytes = (
-        "Invoice,Date,Party,Total,Balance\\n"
-        "INV-MISMATCH,2026-12-01,C-01,1000.00,0.00\\n"
+        "Invoice,Date,Party,Total,Balance\n"
+        "INV-MISMATCH,2026-12-01,C-01,1000.00,0.00\n"
     ).encode()
     uploaded = client.post(
         "/api/v1/imports/upload",
