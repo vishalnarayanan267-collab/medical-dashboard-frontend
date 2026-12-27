@@ -1,5 +1,6 @@
 from datetime import date, datetime, timezone
 from uuid import UUID, uuid4
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, Field, field_validator
@@ -190,10 +191,17 @@ def update_task(task_id: UUID, payload: TaskUpdate, request: Request,
 
 @router.get("/summary")
 def office_summary(principal: Principal = Depends(get_current_principal), db: Session = Depends(get_db)):
-    task_query = select(Task).where(Task.company_id == principal.company.id)
     staff_query = select(StaffProfile).where(
         StaffProfile.company_id == principal.company.id,
         StaffProfile.is_active.is_(True),
+    )
+    task_status_query = select(Task.status, func.count(Task.id)).where(
+        Task.company_id == principal.company.id
+    )
+    overdue_query = select(func.count(Task.id)).where(
+        Task.company_id == principal.company.id,
+        Task.due_date < datetime.now(ZoneInfo("Asia/Kolkata")).date(),
+        Task.status.in_(("open", "in_progress")),
     )
     if principal.membership.role == "staff":
         own_profile_id = db.scalar(select(StaffProfile.id).where(
@@ -202,32 +210,19 @@ def office_summary(principal: Principal = Depends(get_current_principal), db: Se
         ))
         if own_profile_id is None:
             return {"visible_staff": 0, "open_tasks": 0, "in_progress_tasks": 0, "completed_tasks": 0, "overdue_tasks": 0}
-        task_query = task_query.where(Task.assigned_staff_profile_id == own_profile_id)
         staff_query = staff_query.where(StaffProfile.user_id == principal.user.id)
-    status_counts = db.execute(
-        select(Task.status, func.count(Task.id))
-        .where(Task.company_id == principal.company.id)
-        .group_by(Task.status)
-    ).all() if principal.membership.role != "staff" else db.execute(
-        select(Task.status, func.count(Task.id))
-        .where(Task.company_id == principal.company.id, Task.assigned_staff_profile_id == own_profile_id)
-        .group_by(Task.status)
-    ).all()
-    today = date.today()
-    overdue = db.scalar(
-        select(func.count(Task.id))
-        .where(Task.company_id == principal.company.id, Task.due_date < today, Task.status.in_(("open", "in_progress")))
-        .where(Task.assigned_staff_profile_id == own_profile_id) if principal.membership.role == "staff" else
-        select(func.count(Task.id))
-        .where(Task.company_id == principal.company.id, Task.due_date < today, Task.status.in_(("open", "in_progress")))
-    ) or 0
+        task_status_query = task_status_query.where(Task.assigned_staff_profile_id == own_profile_id)
+        overdue_query = overdue_query.where(Task.assigned_staff_profile_id == own_profile_id)
+
+    status_counts = db.execute(task_status_query.group_by(Task.status)).all()
+    overdue_count = db.scalar(overdue_query) or 0
     counts = {name: count for name, count in status_counts}
     return {
         "visible_staff": db.scalar(select(func.count()).select_from(staff_query.subquery())) or 0,
         "open_tasks": counts.get("open", 0),
         "in_progress_tasks": counts.get("in_progress", 0),
         "completed_tasks": counts.get("done", 0),
-        "overdue_tasks": overdue,
+        "overdue_tasks": overdue_count,
     }
 
 
