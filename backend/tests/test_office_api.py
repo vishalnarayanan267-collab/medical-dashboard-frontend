@@ -9,7 +9,8 @@ if not TEST_DATABASE_URL:
     pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL office API tests.", allow_module_level=True)
 
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, text
+from sqlalchemy import create_engine, delete, select, text, update
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import sessionmaker
 
 from app.main import app
