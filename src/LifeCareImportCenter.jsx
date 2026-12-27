@@ -186,7 +186,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
     <div className="space-y-6">
       <header>
         <h2 className={`text-lg font-semibold ${dark ? "text-white" : "text-slate-900"}`}>Secure Tally import workspace</h2>
-        <p className={`mt-1 text-sm ${muted}`}>Upload → map exact headers → validate → owner acceptance. The original CSV is processed in memory and is not stored as a file. Only mapped normalized fields are retained for accepted batches.</p>
+        <p className={`mt-1 text-sm ${muted}`}>Upload → map exact headers → validate → owner acceptance. The original CSV is handled as temporary request data and is not retained as a durable file. Only mapped normalized fields are retained for accepted batches.</p>
       </header>
 
       <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900">
