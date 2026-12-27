@@ -2,9 +2,9 @@ name: Frontend CI
 
 on:
   pull_request:
-    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication]
+    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp]
   push:
-    branches: [main, feature/lifecare-bi-tally-integration, feature/lifecare-two-day-mvp]
+    branches: [main, feature/lifecare-bi-tally-integration, feature/lifecare-two-day-mvp, feature/lifecare-import-pipeline]
 
 jobs:
   build:

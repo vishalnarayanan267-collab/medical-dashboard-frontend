@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
-import Papa from "papaparse";
-import { saveLifeCareImport, readLifeCareImports, getLifeCareSummary } from "./lib/lifecareData.js";
 import { loginWithPassword, getCurrentUser, logoutSession } from "./lib/lifecareApi.js";
 import LifeCareOffice from "./LifeCareOffice.jsx";
+import LifeCareImportCenter from "./LifeCareImportCenter.jsx";
 import { CustomersPage, PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
@@ -1480,198 +1479,6 @@ const uploadStatusStyle = {
   missing: { label: "Not uploaded", chip: "bg-slate-100 text-slate-500 border-slate-200" },
 };
 
-function UploadCenterPage({ dark }) {
-  const [activeKey, setActiveKey] = useState("sales");
-  const [dragOver, setDragOver] = useState(false);
-  // Keyed by dataset — mirrors one row per dataset in a future `uploads` table.
-  const [sessionUploads, setSessionUploads] = useState(() => {
-    const saved = readLifeCareImports();
-    return Object.fromEntries(Object.entries(saved).map(([key, item]) => [key, {
-      status: "imported", progress: 100, fileName: item.fileName, rowCount: item.rowCount,
-      importedAt: item.importedAt, columns: Object.keys(item.rows?.[0] || {}),
-      previewRows: (item.rows || []).slice(0, 8),
-    }]));
-  });
-  const cardBg = dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200";
-  const textMain = dark ? "text-white" : "text-slate-800";
-  const textSub = dark ? "text-slate-400" : "text-slate-500";
-
-  const activeDataset = UPLOAD_DATASETS.find((d) => d.key === activeKey);
-  const activeUpload = sessionUploads[activeKey] || { status: "idle" };
-
-  const setActive = (patch) => setSessionUploads((prev) => ({ ...prev, [activeKey]: { ...prev[activeKey], ...patch } }));
-
-const processFile = async (file) => {
-  if (!file) return;
-  if (!file.name.toLowerCase().endsWith('.csv')) {
-    setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'Please export this Tally report as CSV.' } }));
-    return;
-  }
-  if (file.size > 25 * 1024 * 1024) {
-    setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'File exceeds the 25 MB limit.' } }));
-    return;
-  }
-  setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'uploading', progress: 20, fileName: file.name } }));
-  Papa.parse(file, {
-    header: true, skipEmptyLines: 'greedy', dynamicTyping: false,
-    complete: ({ data, errors, meta }) => {
-      const rows = data.filter((row) => Object.values(row).some((value) => String(value ?? '').trim() !== ''));
-      if (!meta.fields?.length || !rows.length) {
-        setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: 'No usable header and data rows found. Export a tabular CSV.' } }));
-        return;
-      }
-      try {
-        const saved = saveLifeCareImport(activeKey, rows, file.name);
-        const columns = Object.keys(rows[0] || {});
-        setSessionUploads((prev) => ({ ...prev, [activeKey]: {
-          status: 'imported', progress: 100, fileName: file.name, rowCount: rows.length, columns,
-          previewRows: saved.rows.slice(0, 8), importedAt: saved.importedAt,
-          dashboardData: getLifeCareSummary(readLifeCareImports()),
-          quality: {
-            healthScore: Math.max(0, 100 - Math.round((errors.length / Math.max(rows.length, 1)) * 100)),
-            missingValues: rows.reduce((sum, row) => sum + Object.values(row).filter((value) => value == null || String(value).trim() === '').length, 0),
-            duplicateRows: rows.length - new Set(rows.map((row) => JSON.stringify(row))).size,
-            totalRecords: rows.length, totalColumns: columns.length, memoryUsageKb: Math.round(file.size / 1024),
-          },
-        } }));
-      } catch (error) {
-        setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: error.message || 'Could not save import in this browser.' } }));
-      }
-    },
-    error: (error) => setSessionUploads((prev) => ({ ...prev, [activeKey]: { status: 'error', error: error.message } })),
-  });
-};
-const importActive = () => setActive({ status: "imported" });
-  const resetActive = () => setSessionUploads((prev) => { const next = { ...prev }; delete next[activeKey]; return next; });
-  const displayedQuality = activeUpload.quality || { healthScore: null, missingValues: null, duplicateRows: null, totalRecords: 0, totalColumns: 0, memoryUsageKb: 0 };
-
-  return (
-    <div className="space-y-6">
-      <div>
-        <h2 className={`text-lg font-semibold ${textMain}`}>Upload Center</h2>
-        <p className={`text-sm mt-1 ${textSub}`}>Preview TallyPrime CSV exports only. Files are processed and saved in this browser profile using unencrypted browser storage; do not use real customer, employee or financial data here. No live Tally connection or secure server-side import is active.</p>
-      </div>
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {UPLOAD_DATASETS.map((d) => {
-          const session = sessionUploads[d.key];
-          const effectiveStatus = session?.status === "imported" ? "synced" : d.status;
-          const s = uploadStatusStyle[effectiveStatus];
-          const active = activeKey === d.key;
-          return (
-            <button
-              key={d.key}
-              onClick={() => setActiveKey(d.key)}
-              className={`text-left rounded-2xl border p-4 shadow-sm transition-colors ${dark ? "bg-slate-800" : "bg-white"} ${
-                active ? "border-blue-500 ring-1 ring-blue-500" : dark ? "border-slate-700 hover:border-slate-600" : "border-slate-200 hover:border-slate-300"
-              }`}
-            >
-              <div className="flex items-center justify-between mb-3">
-                <div className="h-9 w-9 rounded-lg bg-blue-50 flex items-center justify-center"><d.icon className="h-4 w-4 text-blue-600" /></div>
-                <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full border ${s.chip}`}>{s.label}</span>
-              </div>
-              <p className={`text-sm font-semibold ${textMain}`}>Upload {d.label} CSV</p>
-              <p className={`text-xs mt-1 ${textSub}`}>{d.description}</p>
-              <p className={`text-xs mt-2 ${textSub}`}>
-                {session?.status === "imported"
-                  ? `${session.rowCount.toLocaleString("en-IN")} rows · just now`
-                  : d.lastUpload ? `${d.rows.toLocaleString("en-IN")} rows · ${d.lastUpload}` : "No file uploaded yet"}
-              </p>
-            </button>
-          );
-        })}
-      </div>
-
-      <Panel title={`Import ${activeDataset.label} Data`} subtitle="Drag a CSV or browse to select one" dark={dark}>
-        <div
-          onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(e) => { e.preventDefault(); setDragOver(false); processFile(e.dataTransfer.files[0]); }}
-          className={`rounded-2xl border-2 border-dashed p-8 flex flex-col items-center text-center transition-colors ${
-            dragOver ? "border-blue-500 bg-blue-50" : dark ? "border-slate-700 bg-slate-900/40" : "border-slate-300 bg-slate-50"
-          }`}
-        >
-          <div className="h-12 w-12 rounded-2xl bg-blue-50 flex items-center justify-center mb-3">
-            <UploadCloud className="h-6 w-6 text-blue-600" />
-          </div>
-          <p className={`font-semibold ${textMain}`}>Drag and drop your {activeDataset.label.toLowerCase()} CSV here</p>
-          <p className={`text-sm mt-1 ${textSub}`}>or click below to browse</p>
-          <label className="mt-4 inline-flex items-center gap-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-5 py-2.5 rounded-xl cursor-pointer transition-colors">
-            <FileSpreadsheet className="h-4 w-4" /> Browse files
-            <input type="file" accept=".csv" className="hidden" onChange={(e) => processFile(e.target.files[0])} />
-          </label>
-          <p className="text-xs text-slate-400 mt-3">Supports .csv up to 25MB</p>
-        </div>
-
-        {activeUpload.status === "error" && (
-          <div className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 flex items-center gap-2 text-sm text-red-700">
-            <AlertTriangle className="h-4 w-4" /> {activeUpload.error || "That file couldn't be read — please upload a valid .csv file."}
-          </div>
-        )}
-
-        {activeUpload.fileName && activeUpload.status !== "error" && (
-          <div className={`rounded-2xl border p-5 mt-4 ${cardBg}`}>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="h-10 w-10 rounded-xl bg-green-50 flex items-center justify-center"><FileSpreadsheet className="h-5 w-5 text-green-600" /></div>
-                <div>
-                  <p className={`text-sm font-medium ${textMain}`}>{activeUpload.fileName}</p>
-                  <p className={`text-xs ${textSub}`}>
-                    {activeUpload.columns?.length || 0} columns detected
-                    {activeUpload.status !== "parsing" && activeUpload.rowCount != null && ` · ${activeUpload.rowCount.toLocaleString("en-IN")} rows`}
-                  </p>
-                </div>
-              </div>
-              <button onClick={resetActive} className={`text-xs font-medium ${dark ? "text-slate-400 hover:text-white" : "text-slate-400 hover:text-slate-700"}`}>Remove</button>
-            </div>
-            <div className={`h-1.5 rounded-full mt-4 overflow-hidden ${dark ? "bg-slate-700" : "bg-slate-100"}`}>
-              <div className="h-full bg-blue-600 transition-all duration-200" style={{ width: `${activeUpload.progress || 0}%` }} />
-            </div>
-
-            {activeUpload.status === "imported" && activeUpload.previewRows?.length && (
-              <>
-                <div className="overflow-x-auto mt-5 rounded-xl border border-slate-200">
-                  <table className="w-full text-xs">
-                    <thead>
-                      <tr className={dark ? "bg-slate-700" : "bg-slate-50"}>
-                        {activeUpload.columns.map((c) => <th key={c} className={`text-left px-3 py-2 font-medium ${dark ? "text-slate-300" : "text-slate-500"}`}>{c}</th>)}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {activeUpload.previewRows.map((r, i) => (
-                        <tr key={i} className={`border-t ${dark ? "border-slate-700" : "border-slate-100"}`}>
-                          {activeUpload.columns.map((c) => <td key={c} className={`px-3 py-2 ${dark ? "text-slate-300" : "text-slate-600"}`}>{String(r[c] ?? "")}</td>)}
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-                <div className="flex items-center gap-3 mt-5">
-                  <div className="inline-flex items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-sm font-medium text-blue-800">
-                    <CheckCircle2 className="h-4 w-4" /> Preview prepared · {activeUpload.rowCount.toLocaleString("en-IN")} rows
-                  </div>
-                  <button onClick={resetActive} className={`text-sm font-medium ${textSub}`}>Cancel</button>
-                </div>
-              </>
-            )}
-            {activeUpload.status === "imported" && (
-              <div className="mt-5 rounded-xl border border-green-200 bg-green-50 px-4 py-3 flex items-center gap-2 text-sm text-green-700">
-                <CheckCircle2 className="h-4 w-4" /> Browser-only preview saved. No server import, mapping approval or financial reconciliation has occurred. Do not use these figures for business decisions.
-              </div>
-            )}
-          </div>
-        )}
-      </Panel>
-
-      <DataQualityCard quality={displayedQuality} datasetLabel={activeDataset.label} dark={dark} />
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/*  APP ROOT                                                           */
-/* ------------------------------------------------------------------ */
-
 function ForecastingPage({ dark }) {
   const axisColor = dark ? "#64748B" : "#94A3B8";
   const gridColor = dark ? "#334155" : "#E2E8F0";
@@ -1829,7 +1636,7 @@ export default function App() {
 
   const renderSection = () => {
     if (section === "home") return <HomePage dark={dark} setSection={setSection} />;
-    if (section === "upload") return <UploadCenterPage dark={dark} />;
+    if (section === "upload") return <LifeCareImportCenter dark={dark} identity={identity} />;
     if (section === "analytics") return <SalesAnalyticsPage />;
     if (section === "inventory") return <TallyInventoryPage />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;

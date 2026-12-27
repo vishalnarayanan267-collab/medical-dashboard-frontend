@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+import secrets
 from datetime import datetime, timezone
 from uuid import UUID
 
@@ -20,6 +21,12 @@ class Principal:
 
 
 def get_current_principal(request: Request, db: Session = Depends(get_db)) -> Principal:
+    # Cookie-authenticated unsafe requests require the double-submit CSRF token.
+    if request.method.upper() in {"POST", "PUT", "PATCH", "DELETE"} and request.cookies.get("lifecare_access"):
+        csrf_cookie = request.cookies.get("lifecare_csrf")
+        csrf_header = request.headers.get("X-CSRF-Token")
+        if not csrf_cookie or not csrf_header or not secrets.compare_digest(csrf_cookie, csrf_header):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="CSRF validation failed.")
     token = request.cookies.get("lifecare_access")
     if not token:
         authorization = request.headers.get("Authorization", "")

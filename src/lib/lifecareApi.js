@@ -12,7 +12,7 @@ async function request(path, options = {}) {
   const headers = new Headers(options.headers || {});
   let body = options.body;
 
-  if (body !== undefined && typeof body !== "string") {
+  if (body !== undefined && typeof body !== "string" && !(body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
     body = JSON.stringify(body);
   }
@@ -123,4 +123,32 @@ export function decideOfficeExpense(expenseId, decision, note) {
     method: "POST",
     body: { decision, note: note || null },
   });
+}
+
+export function listFinancialYears() {
+  return request("/imports/financial-years");
+}
+
+export function createFinancialYear(label) {
+  return request("/imports/financial-years", { method: "POST", body: { label } });
+}
+
+export function listImportBatches() {
+  return request("/imports");
+}
+
+export function uploadImportBatch(formData) {
+  return request("/imports/upload", { method: "POST", body: formData });
+}
+
+export function getImportBatch(batchId) {
+  return request(`/imports/${batchId}`);
+}
+
+export function acceptImportBatch(batchId) {
+  return request(`/imports/${batchId}/accept`, { method: "POST" });
+}
+
+export function rejectImportBatch(batchId) {
+  return request(`/imports/${batchId}/reject`, { method: "POST" });
 }

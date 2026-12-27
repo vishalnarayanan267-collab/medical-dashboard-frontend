@@ -27,6 +27,7 @@ TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=Fal
 
 TABLES = (
     "user_sessions",
+    "expenses",
     "reminder_drafts",
     "tasks",
     "audit_events",
@@ -98,10 +99,14 @@ def client():
 
 
 def login(client, account):
-    return client.post(
+    response = client.post(
         "/api/v1/auth/login",
         json={"email": account["email"], "password": account["password"]},
     )
+    token = client.cookies.get("lifecare_csrf")
+    if token:
+        client.headers.update({"X-CSRF-Token": token})
+    return response
 
 
 def csrf_header(client):
@@ -168,6 +173,7 @@ def test_refresh_rotates_token_and_replay_revokes_session(client, owner_account)
 
 def test_refresh_and_logout_require_csrf(client, owner_account):
     assert login(client, owner_account).status_code == 200
+    client.headers.pop("X-CSRF-Token", None)
     assert client.post("/api/v1/auth/refresh").status_code == 403
     assert client.post("/api/v1/auth/logout").status_code == 403
 

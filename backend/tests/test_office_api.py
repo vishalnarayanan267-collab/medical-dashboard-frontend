@@ -14,7 +14,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.database import get_db
-from app.models import Company, Membership, StaffProfile, Task, User
+from app.models import Company, FinancialYear, ImportBatch, ImportRow, Membership, StaffProfile, Task, User
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
@@ -70,7 +70,11 @@ def client():
 
 
 def sign_in(client, email, password):
-    return client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    response = client.post("/api/v1/auth/login", json={"email": email, "password": password})
+    token = client.cookies.get("lifecare_csrf")
+    if token:
+        client.headers.update({"X-CSRF-Token": token})
+    return response
 
 
 def csrf(client):
@@ -213,3 +217,136 @@ def test_submitter_cannot_approve_their_own_expense(client, account):
         json={"decision": "approve"},
     )
     assert decision.status_code == 403
+
+
+
+def _create_financial_year(account):
+    fy = FinancialYear(
+        company_id=account["company_id"],
+        label="2026-27",
+        start_date=__import__("datetime").date(2026, 4, 1),
+        end_date=__import__("datetime").date(2027, 3, 31),
+        is_closed=False,
+    )
+    with TestingSession() as db:
+        db.add(fy)
+        db.commit()
+        return fy.id
+
+
+def test_csv_import_requires_mapping_validates_and_waits_for_owner_acceptance(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    csv_bytes = (
+        "Voucher No,Voucher Date,Ledger Code,Net Total,Pending Amount\n"
+        "INV-001,2026-12-01,CUST-01,12500.00,2500.00\n"
+        "INV-002,2026-12-02,CUST-02,8500.00,0.00\n"
+    ).encode()
+    mapping = {
+        "invoice_number": "Voucher No",
+        "invoice_date": "Voucher Date",
+        "customer_code": "Ledger Code",
+        "total_amount": "Net Total",
+        "outstanding_amount": "Pending Amount",
+    }
+    uploaded = client.post(
+        "/api/v1/imports/upload",
+        data={
+            "report_type": "sales_invoices",
+            "financial_year_id": str(fy_id),
+            "column_mapping": __import__("json").dumps(mapping),
+        },
+        files={"file": ("sales-export.csv", csv_bytes, "text/csv")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    batch = uploaded.json()
+    assert batch["status"] == "validated"
+    assert batch["row_count"] == 2
+    assert batch["validation_summary"]["valid_rows"] == 2
+    assert batch["file_sha256"]
+    assert "file_content" not in batch
+
+    detail = client.get(f"/api/v1/imports/{batch['id']}")
+    assert detail.status_code == 200
+    assert len(detail.json()["preview_rows"]) == 2
+    assert detail.json()["preview_rows"][0]["data"]["total_amount"] == "12500.00"
+
+    duplicate = client.post(
+        "/api/v1/imports/upload",
+        data={
+            "report_type": "sales_invoices",
+            "financial_year_id": str(fy_id),
+            "column_mapping": __import__("json").dumps(mapping),
+        },
+        files={"file": ("sales-export.csv", csv_bytes, "text/csv")},
+    )
+    assert duplicate.status_code == 409
+
+    accepted = client.post(f"/api/v1/imports/{batch['id']}/accept")
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["status"] == "accepted"
+    assert accepted.json()["accepted_by_user_id"]
+    activity = client.get("/api/v1/office/activity")
+    assert activity.status_code == 200
+    assert "import.validated" in [item["action"] for item in activity.json()]
+    assert "import.accepted" in [item["action"] for item in activity.json()]
+
+    with TestingSession() as db:
+        stored_batch = db.get(ImportBatch, __import__("uuid").UUID(batch["id"]))
+        assert stored_batch.status == "accepted"
+        assert db.query(ImportRow).filter(ImportRow.import_id == stored_batch.id).count() == 2
+
+
+def test_csv_import_invalid_rows_fail_closed_and_owner_can_reject(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    csv_bytes = (
+        "Invoice,Date,Customer,Total,Outstanding\n"
+        "INV-001,2026-12-01,CUST-01,100.00,150.00\n"
+    ).encode()
+    mapping = {
+        "invoice_number": "Invoice",
+        "invoice_date": "Date",
+        "customer_code": "Customer",
+        "total_amount": "Total",
+        "outstanding_amount": "Outstanding",
+    }
+    response = client.post(
+        "/api/v1/imports/upload",
+        data={
+            "report_type": "sales_invoices",
+            "financial_year_id": str(fy_id),
+            "column_mapping": __import__("json").dumps(mapping),
+        },
+        files={"file": ("bad.csv", csv_bytes, "text/csv")},
+    )
+    assert response.status_code == 201, response.text
+    batch = response.json()
+    assert batch["status"] == "failed"
+    assert batch["validation_summary"]["error_count"] == 1
+    assert batch["validation_summary"]["errors"][0]["code"] == "exceeds_invoice_total"
+    assert client.get(f"/api/v1/imports/{batch['id']}").json()["preview_rows"] == []
+    rejected = client.post(f"/api/v1/imports/{batch['id']}/reject")
+    assert rejected.status_code == 200
+    assert rejected.json()["status"] == "rejected"
+
+
+def test_cookie_authenticated_mutations_require_csrf(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    client.headers.pop("X-CSRF-Token", None)
+    response = client.post("/api/v1/office/tasks", json={"title": "Should be blocked"})
+    assert response.status_code == 403
+    assert response.json()["detail"] == "CSRF validation failed."
+
+
+
+def test_owner_can_create_only_valid_april_to_march_financial_year(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    created = client.post("/api/v1/imports/financial-years", json={"label": "2026-27"})
+    assert created.status_code == 201, created.text
+    assert created.json()["start_date"] == "2026-04-01"
+    assert created.json()["end_date"] == "2027-03-31"
+    duplicate = client.post("/api/v1/imports/financial-years", json={"label": "2026-27"})
+    assert duplicate.status_code == 409
+    malformed = client.post("/api/v1/imports/financial-years", json={"label": "2026-28"})
+    assert malformed.status_code == 422
