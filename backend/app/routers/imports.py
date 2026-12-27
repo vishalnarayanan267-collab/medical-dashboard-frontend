@@ -215,9 +215,7 @@ def list_financial_years(principal: Principal = Depends(require_roles("owner", "
 def create_financial_year(payload: FinancialYearInput, request: Request,
                           db: Session = Depends(get_db),
                           principal: Principal = Depends(require_roles("owner"))):
-    label = payload.get("label") if isinstance(payload, dict) else None
-    if not isinstance(label, str) or not re.fullmatch(r"\\d{4}-\\d{2}", label):
-        raise HTTPException(status_code=422, detail="Financial year label must use YYYY-YY format.")
+    label = payload.label
     if len(label) != 7 or label[4] != "-" or not label[:4].isdigit() or not label[5:].isdigit():
         raise HTTPException(status_code=422, detail="Financial year label must use YYYY-YY format.")
     start_year = int(label[:4])
