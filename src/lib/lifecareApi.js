@@ -74,3 +74,23 @@ export async function getCurrentUser() {
 export function logoutSession() {
   return request("/auth/logout", { method: "POST" });
 }
+
+export function listOfficeStaff() {
+  return request("/office/staff");
+}
+
+export function listOfficeTasks() {
+  return request("/office/tasks");
+}
+
+export function createOfficeTask(payload) {
+  return request("/office/tasks", { method: "POST", body: payload });
+}
+
+export function updateOfficeTask(taskId, payload) {
+  return request(`/office/tasks/${taskId}`, { method: "PATCH", body: payload });
+}
+
+export function provisionOfficeStaff(payload) {
+  return request("/auth/users", { method: "POST", body: payload });
+}
