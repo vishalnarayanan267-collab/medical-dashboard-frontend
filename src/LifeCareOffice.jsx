@@ -260,7 +260,7 @@ export default function LifeCareOffice({ identity }) {
           {canProvision ? (
             <select className={fieldClass} value={expenseForm.staff_profile_id} onChange={(e) => setExpenseForm({ ...expenseForm, staff_profile_id: e.target.value })}>
               <option value="">Company / self expense</option>
-              {staff.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}
+              {staff.filter((person) => person.is_active).map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}
             </select>
           ) : <p className="self-center text-xs text-slate-500">Submitted under your signed-in account.</p>}
           <div className="sm:col-span-2"><button disabled={saving} className={buttonClass}>{saving ? "Submitting…" : "Submit expense for review"}</button></div>
