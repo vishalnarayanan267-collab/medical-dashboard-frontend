@@ -318,7 +318,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
               )}
               {selectedBatch.reconciliation_status !== "matched" && owner && (
                 <>
-                  <p className="text-xs text-amber-900">Enter the row count and total from the matching Tally report/control summary. The system compares both before publishing these facts to financial reports.</p>
+                  <p className="text-xs text-amber-900">Enter the data-row count (excluding the header) and matching Tally control total: invoice total for sales/purchases, receipt amount for receipts, or stock value for inventory. Both must match before facts appear in reports.</p>
                   <div className="grid gap-2 md:grid-cols-3">
                     <input className={input} type="number" min="0" max="10000" step="1" placeholder="Tally row count" value={control.row_count} onChange={(e) => setControl({ ...control, row_count: e.target.value })} />
                     <input className={input} type="number" min="0" step="0.01" placeholder="Tally control total (₹)" value={control.total} onChange={(e) => setControl({ ...control, total: e.target.value })} />
