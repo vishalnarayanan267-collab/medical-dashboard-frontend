@@ -927,9 +927,10 @@ function LoginPage({ onSuccess }) {
 /*  DASHBOARD SHELL — SIDEBAR + NAVBAR                                 */
 /* ------------------------------------------------------------------ */
 
-function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, setMobileOpen, dark, onLogout }) {
+function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, setMobileOpen, dark, identity, onLogout }) {
   const width = collapsed ? "w-20" : "w-64";
   const base = dark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200";
+  const visibleNavItems = identity?.role === "staff" ? NAV_ITEMS.filter((item) => ["home", "customers", "staff"].includes(item.key)) : NAV_ITEMS;
 
   const Item = ({ item, active }) => (
     <button
@@ -955,7 +956,7 @@ function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, set
           {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>LifeCare <span className="text-blue-500">Office</span></span>}
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {NAV_ITEMS.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
+          {visibleNavItems.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
           <div className={`my-3 h-px ${dark ? "bg-slate-800" : "bg-slate-200"}`} />
           {NAV_FOOTER.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
           <button onClick={onLogout} className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${dark ? "text-red-400 hover:bg-red-950/40" : "text-red-600 hover:bg-red-50"}`}>
@@ -1185,8 +1186,8 @@ export default function App() {
   }
 
   const renderSection = () => {
-    if (section === "home") return <HomePage setSection={setSection} />;
-    if (section === "upload") return <LifeCareImportCenter dark={dark} identity={identity} />;
+    if (section === "home") return identity?.role === "staff" ? <LifeCareOffice identity={identity} /> : <HomePage setSection={setSection} />;
+    if (section === "upload") return identity?.role === "staff" ? <LifeCareOffice identity={identity} /> : <LifeCareImportCenter dark={dark} identity={identity} />;
     if (section === "analytics") return <SalesAnalyticsPage />;
     if (section === "inventory") return <TallyInventoryPage />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;
@@ -1201,7 +1202,7 @@ export default function App() {
 
   return (
     <div className={`min-h-screen ${dark ? "bg-slate-950" : "bg-slate-50"}`}>
-      <Sidebar section={section} setSection={setSection} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} dark={dark} onLogout={handleLogout} />
+      <Sidebar section={section} setSection={setSection} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} dark={dark} identity={identity} onLogout={handleLogout} />
       <div className={`${collapsed ? "md:pl-20" : "md:pl-64"} transition-all duration-200`}>
         <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} identity={identity} onLogout={handleLogout} />
         <main className="p-4 sm:p-6">
