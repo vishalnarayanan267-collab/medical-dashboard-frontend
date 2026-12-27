@@ -74,13 +74,6 @@ const stockStatus = [
   { name: "Overstock", value: 9 },
 ];
 
-const demandTrend = [
-  { m: "Feb", actual: 940, forecast: 900 }, { m: "Mar", actual: 1010, forecast: 980 },
-  { m: "Apr", actual: 970, forecast: 1000 }, { m: "May", actual: 1080, forecast: 1040 },
-  { m: "Jun", actual: 1150, forecast: 1110 }, { m: "Jul", actual: 1190, forecast: 1170 },
-  { m: "Aug", actual: null, forecast: 1230 }, { m: "Sep", actual: null, forecast: 1290 },
-];
-
 const recentTransactions = [
   { id: "TXN-8841", customer: "St. Xavier General Hospital", product: "Digital BP Monitor x40", amount: 12800, status: "Paid", date: "Jul 28" },
   { id: "TXN-8840", customer: "MedCore Diagnostics Pvt Ltd", product: "IV Cannula Set x500", amount: 9450, status: "Pending", date: "Jul 28" },
@@ -1064,44 +1057,17 @@ function HomePage({ setSection }) {
 }
 
 function ForecastingPage({ dark }) {
-  const axisColor = dark ? "#64748B" : "#94A3B8";
-  const gridColor = dark ? "#334155" : "#E2E8F0";
-  const textMain = dark ? "text-white" : "text-slate-800";
-  const textSub = dark ? "text-slate-400" : "text-slate-500";
-
   return (
-    <div className="space-y-6">
-      <Panel title="Demand Forecast" subtitle="Actual vs. forecasted units" dark={dark}>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={demandTrend}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-              <XAxis dataKey="m" tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line type="monotone" dataKey="actual" stroke="#2563EB" strokeWidth={2.5} name="Actual" connectNulls={false} />
-              <Line type="monotone" dataKey="forecast" stroke="#F59E0B" strokeWidth={2.5} strokeDasharray="5 4" name="Forecast" />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </Panel>
-
-      <div className={`rounded-2xl border shadow-sm p-6 ${dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200"}`}>
-        <span className="text-xs font-semibold tracking-wide uppercase text-blue-600 bg-blue-50 px-3 py-1 rounded-full">Phase 2 — In progress</span>
-        <h3 className={`text-lg font-semibold mt-3 ${textMain}`}>Full forecasting model in development</h3>
-        <p className={`mt-2 text-sm ${textSub}`}>The chart above uses the same demand data the rest of the dashboard sees today. Once the Django backend's forecasting endpoint ships, it will replace the static forecast series with a live, seasonally-aware model.</p>
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-          {["Seasonal trend detection", "Forecast accuracy score", "Recommended stock levels", "Per-product forecasts"].map((b) => (
-            <div key={b} className={`flex items-start gap-2 text-sm rounded-xl px-3 py-2 ${dark ? "bg-slate-700/50 text-slate-300" : "bg-slate-50 text-slate-600"}`}>
-              <CheckCircle2 className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" />{b}
-            </div>
-          ))}
-        </div>
-      </div>
+    <div className="rounded-xl border border-slate-200 bg-white p-6">
+      <h2 className="text-xl font-semibold text-slate-900">Forecasting is not enabled yet</h2>
+      <p className="mt-2 text-sm text-slate-600">
+        Forecasts will be enabled only after sufficient Tally-reconciled monthly history is available and the model has been back-tested. This page deliberately does not display sample predictions as business forecasts.
+      </p>
+      <p className="mt-3 text-xs text-slate-500">Current status: waiting for verified reporting history and forecast accuracy validation.</p>
     </div>
   );
 }
+
 
 const AI_EXAMPLE_QUESTIONS = [
   "Which products need reordering?",
