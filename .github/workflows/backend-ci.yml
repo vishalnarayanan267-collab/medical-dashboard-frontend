@@ -52,8 +52,10 @@ jobs:
           python - <<'PY'
           import os
           import psycopg
+          from sqlalchemy.engine import make_url
 
-          with psycopg.connect(os.environ["DATABASE_URL"], autocommit=True) as connection:
+          database_url = make_url(os.environ["DATABASE_URL"]).set(drivername="postgresql")
+          with psycopg.connect(database_url.render_as_string(hide_password=False), autocommit=True) as connection:
               with connection.cursor() as cursor:
                   cursor.execute("CREATE ROLE lifecare_app LOGIN PASSWORD 'ci-app-only'")
                   cursor.execute("GRANT CONNECT ON DATABASE lifecare TO lifecare_app")
