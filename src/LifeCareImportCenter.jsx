@@ -338,7 +338,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
         <div className="mt-3 divide-y divide-slate-200/50">
           {batches.length === 0 ? <p className={`py-3 text-sm ${muted}`}>No server-side imports yet.</p> : batches.map((batch) => (
             <button type="button" key={batch.id} onClick={async () => { try { setSelectedBatch(await getImportBatch(batch.id)); setControl({ row_count: "", total: "", note: "" }); setError(""); } catch (err) { setError(err.message); } }} className="flex w-full flex-wrap items-center justify-between gap-3 py-3 text-left">
-              <span><strong className={`block text-sm ${dark ? "text-slate-100" : "text-slate-800"}`}>{batch.source_filename}</strong><span className={`text-xs ${muted}`}>{REPORTS[batch.report_type]?.label || batch.report_type} · {batch.row_count} rows</span></span>
+              <span><strong className={`block text-sm ${dark ? "text-slate-100" : "text-slate-800"}`}>{batch.source_filename}</strong><span className={`text-xs ${muted}`}>{REPORTS[batch.report_type]?.label || batch.report_type} · {batch.row_count} rows · reconciliation {batch.reconciliation_status || "pending"}</span></span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(batch.status)}`}>{batch.status}</span>
             </button>
           ))}
