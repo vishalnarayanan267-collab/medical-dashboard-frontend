@@ -33,3 +33,6 @@ def test_password_hash_round_trip():
 def test_short_password_is_rejected():
     with pytest.raises(ValueError):
         security.hash_password("too-short")
+
+def test_malformed_password_hash_fails_closed():
+    assert not security.verify_password("any-password", "not-a-valid-argon2-hash")
