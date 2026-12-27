@@ -94,3 +94,11 @@ export function updateOfficeTask(taskId, payload) {
 export function provisionOfficeStaff(payload) {
   return request("/auth/users", { method: "POST", body: payload });
 }
+
+export function getOfficeSummary() {
+  return request("/office/summary");
+}
+
+export function getOfficeActivity() {
+  return request("/office/activity");
+}
