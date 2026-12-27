@@ -700,3 +700,51 @@ def test_audit_events_are_append_only_in_postgres(client, account):
             db.commit()
         db.rollback()
         assert db.scalar(select(AuditEvent.id).where(AuditEvent.id == event_id)) == event_id
+
+
+def test_staff_offboarding_revokes_sessions_and_can_be_reactivated(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    provisioned = client.post("/api/v1/auth/users", json={
+        "email": "offboard.staff@example.test",
+        "display_name": "Offboard Staff",
+        "initial_password": "Staff-Initial-Password-2026!",
+        "role": "staff",
+        "employee_code": "LC-OFF-01",
+        "designation": "Office Assistant",
+    })
+    assert provisioned.status_code == 201, provisioned.text
+    user_id = provisioned.json()["user_id"]
+
+    with TestClient(app) as staff_client:
+        assert sign_in(staff_client, "offboard.staff@example.test", "Staff-Initial-Password-2026!").status_code == 200
+        assert staff_client.get("/api/v1/auth/me").status_code == 200
+
+        deactivated = client.patch(
+            f"/api/v1/auth/users/{user_id}/status",
+            json={"is_active": False},
+            headers=csrf_header(client),
+        )
+        assert deactivated.status_code == 200, deactivated.text
+        assert deactivated.json()["revoked_sessions"] >= 1
+        assert staff_client.get("/api/v1/auth/me").status_code == 401
+
+        all_staff = client.get("/api/v1/office/staff?include_inactive=true")
+        assert all_staff.status_code == 200
+        inactive = next(row for row in all_staff.json() if row["user_id"] == user_id)
+        assert inactive["is_active"] is False
+
+        reactivated = client.patch(
+            f"/api/v1/auth/users/{user_id}/status",
+            json={"is_active": True},
+            headers=csrf_header(client),
+        )
+        assert reactivated.status_code == 200
+        assert reactivated.json()["is_active"] is True
+        assert sign_in(staff_client, "offboard.staff@example.test", "Staff-Initial-Password-2026!").status_code == 200
+
+    self_deactivation = client.patch(
+        f"/api/v1/auth/users/{account['user_id']}/status",
+        json={"is_active": False},
+        headers=csrf_header(client),
+    )
+    assert self_deactivation.status_code == 409
