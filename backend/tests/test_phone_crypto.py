@@ -47,6 +47,8 @@ def test_production_settings_require_valid_phone_keyring():
             database_url="postgresql+psycopg://app:secret@localhost/lifecare",
             jwt_secret_key="x" * 64,
             cors_allowed_origins=["https://lifecare.example"],
+            customer_phone_keys_json=None,
+            customer_phone_active_key_version=None,
         )
 
     settings = Settings(
