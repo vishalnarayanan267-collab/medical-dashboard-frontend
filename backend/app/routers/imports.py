@@ -334,8 +334,8 @@ async def upload_import(
         ImportBatch.financial_year_id == financial_year_id,
         ImportBatch.file_sha256 == digest,
     ))
-    if duplicate:
-        raise HTTPException(status_code=409, detail=f"This exact file has already been uploaded as batch {duplicate.id}.")
+    if duplicate and duplicate.status != "failed":
+        raise HTTPException(status_code=409, detail=f"This exact file has already been uploaded as batch {duplicate.id}. Failed batches may be retried with corrected column mappings.")
     try:
         normalized_rows, summary = _validate_csv(raw, report_type, mapping, fy)
         batch_status = "validated" if summary["valid"] else "failed"
@@ -345,23 +345,40 @@ async def upload_import(
                    "errors": [{"row": 0, "field": "file", "code": str(exc)}], "mapped_fields": []}
         batch_status = "failed"
 
-    batch = ImportBatch(
-        company_id=principal.company.id,
-        financial_year_id=financial_year_id,
-        report_type=report_type,
-        file_sha256=digest,
-        source_filename=Path(file.filename).name[:255],
-        uploaded_by_user_id=principal.user.id,
-        status=batch_status,
-        row_count=summary["row_count"],
-        validation_summary=summary,
-    )
-    db.add(batch)
+    if duplicate:
+        batch = duplicate
+        db.query(ImportRow).filter(ImportRow.import_id == batch.id).delete(synchronize_session=False)
+        batch.source_filename = Path(file.filename).name[:255]
+        batch.uploaded_by_user_id = principal.user.id
+        batch.status = batch_status
+        batch.row_count = summary["row_count"]
+        batch.validation_summary = summary
+        batch.accepted_by_user_id = None
+        batch.accepted_at = None
+        batch.reconciliation_status = "pending"
+        batch.control_row_count = None
+        batch.control_total = None
+        batch.reconciled_by_user_id = None
+        batch.reconciled_at = None
+        batch.reconciliation_summary = {}
+    else:
+        batch = ImportBatch(
+            company_id=principal.company.id,
+            financial_year_id=financial_year_id,
+            report_type=report_type,
+            file_sha256=digest,
+            source_filename=Path(file.filename).name[:255],
+            uploaded_by_user_id=principal.user.id,
+            status=batch_status,
+            row_count=summary["row_count"],
+            validation_summary=summary,
+        )
+        db.add(batch)
     db.flush()
     # Validated rows only. The original file bytes are discarded after request handling.
     for source_row_number, normalized in normalized_rows:
         db.add(ImportRow(import_id=batch.id, source_row_number=source_row_number, normalized_data=normalized))
-    _audit(db, request, principal, "import.validated" if batch_status == "validated" else "import.validation_failed",
+    _audit(db, request, principal, ("import.revalidated" if duplicate else ("import.validated" if batch_status == "validated" else "import.validation_failed")),
            batch.id, {"report_type": report_type, "row_count": batch.row_count, "error_count": summary["error_count"]})
     db.commit()
     db.refresh(batch)
