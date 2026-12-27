@@ -140,9 +140,9 @@ def create_customer(payload: CustomerCreate, request: Request,
         is_active=True,
     )
     db.add(customer)
-    db.flush()
-    _audit(db, request, principal, "customer.created", customer.id)
     try:
+        db.flush()
+        _audit(db, request, principal, "customer.created", customer.id)
         db.commit()
     except IntegrityError as exc:
         db.rollback()
