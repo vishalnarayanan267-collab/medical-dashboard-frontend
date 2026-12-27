@@ -976,7 +976,7 @@ function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, set
   );
 }
 
-function Navbar({ collapsed, dark, setDark, setMobileOpen, section, identity }) {
+function Navbar({ collapsed, dark, setDark, setMobileOpen, section, identity, onLogout }) {
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const title = [...NAV_ITEMS, ...NAV_FOOTER].find((n) => n.key === section)?.label || "Dashboard";
@@ -1034,17 +1034,17 @@ function Navbar({ collapsed, dark, setDark, setMobileOpen, section, identity }) 
         </div>
         <div className="relative">
           <button onClick={() => { setProfileOpen(!profileOpen); setNotifOpen(false); }} className="flex items-center gap-2 pl-1">
-            <div className="h-8 w-8 rounded-full bg-blue-600 text-white text-xs font-semibold flex items-center justify-center">{(identity?.display_name || "User").split(/\\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()}</div>
+            <div className="h-8 w-8 rounded-full bg-blue-600 text-white text-xs font-semibold flex items-center justify-center">{(identity?.display_name || "User").split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase()}</div>
             <ChevronDown className={`h-3.5 w-3.5 hidden sm:block ${dark ? "text-slate-400" : "text-slate-400"}`} />
           </button>
           {profileOpen && (
             <div className={`absolute right-0 mt-2 w-48 rounded-xl border shadow-lg overflow-hidden text-sm ${dark ? "bg-slate-800 border-slate-700 text-slate-200" : "bg-white border-slate-200 text-slate-700"}`}>
               <div className={`px-4 py-3 border-b ${dark ? "border-slate-700" : "border-slate-100"}`}>
-                <p className="font-medium">Office member</p>
-                <p className="text-xs text-slate-400">LifeCare Medical Agency</p>
+                <p className="font-medium">{identity?.display_name || "Office member"}</p>
+                <p className="text-xs text-slate-400">{identity?.role || "member"} · {identity?.company || "LifeCare Medical Agency"}</p>
               </div>
               <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><Settings className="h-4 w-4" /> Settings</button>
-              <button className={`w-full text-left px-4 py-2.5 flex items-center gap-2 text-red-500 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><LogOut className="h-4 w-4" /> Logout</button>
+              <button onClick={onLogout} className={`w-full text-left px-4 py-2.5 flex items-center gap-2 text-red-500 ${dark ? "hover:bg-slate-700" : "hover:bg-slate-50"}`}><LogOut className="h-4 w-4" /> Logout</button>
             </div>
           )}
         </div>
@@ -1843,7 +1843,7 @@ export default function App() {
     <div className={`min-h-screen ${dark ? "bg-slate-950" : "bg-slate-50"}`}>
       <Sidebar section={section} setSection={setSection} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} dark={dark} onLogout={handleLogout} />
       <div className={`${collapsed ? "md:pl-20" : "md:pl-64"} transition-all duration-200`}>
-        <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} identity={identity} />
+        <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} identity={identity} onLogout={handleLogout} />
         <main className="p-4 sm:p-6">
           <div className={`mb-4 rounded-xl border px-4 py-3 text-sm ${dark ? "border-amber-900 bg-amber-950/40 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
             <strong>Preview data only.</strong> Dashboard figures are illustrative samples, not LifeCare records. Do not use them for purchasing, credit, collections or staffing decisions. Connect approved and reconciled Tally imports before operational use.
