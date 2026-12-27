@@ -286,6 +286,10 @@ def test_csv_import_requires_mapping_validates_and_waits_for_owner_acceptance(cl
     assert accepted.status_code == 200, accepted.text
     assert accepted.json()["status"] == "accepted"
     assert accepted.json()["accepted_by_user_id"]
+    activity = client.get("/api/v1/office/activity")
+    assert activity.status_code == 200
+    assert "import.validated" in [item["action"] for item in activity.json()]
+    assert "import.accepted" in [item["action"] for item in activity.json()]
 
     with TestingSession() as db:
         stored_batch = db.get(ImportBatch, __import__("uuid").UUID(batch["id"]))
@@ -333,3 +337,16 @@ def test_cookie_authenticated_mutations_require_csrf(client, account):
     response = client.post("/api/v1/office/tasks", json={"title": "Should be blocked"})
     assert response.status_code == 403
     assert response.json()["detail"] == "CSRF validation failed."
+
+
+
+def test_owner_can_create_only_valid_april_to_march_financial_year(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    created = client.post("/api/v1/imports/financial-years", json={"label": "2026-27"})
+    assert created.status_code == 201, created.text
+    assert created.json()["start_date"] == "2026-04-01"
+    assert created.json()["end_date"] == "2027-03-31"
+    duplicate = client.post("/api/v1/imports/financial-years", json={"label": "2026-27"})
+    assert duplicate.status_code == 409
+    malformed = client.post("/api/v1/imports/financial-years", json={"label": "2026-28"})
+    assert malformed.status_code == 422
