@@ -1186,6 +1186,7 @@ export default function App() {
   }
 
   const renderSection = () => {
+    if (identity?.role === "staff" && !["home", "customers", "staff"].includes(section)) return <LifeCareOffice identity={identity} />;
     if (section === "home") return identity?.role === "staff" ? <LifeCareOffice identity={identity} /> : <HomePage setSection={setSection} />;
     if (section === "upload") return identity?.role === "staff" ? <LifeCareOffice identity={identity} /> : <LifeCareImportCenter dark={dark} identity={identity} />;
     if (section === "analytics") return <SalesAnalyticsPage />;
