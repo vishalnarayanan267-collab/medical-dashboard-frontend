@@ -434,6 +434,8 @@ def test_customer_phone_is_encrypted_at_rest_and_available_to_authorized_staff(c
     visible = client.get("/api/v1/customers")
     assert visible.status_code == 200
     assert visible.json()[0]["phone"] == "+919876543210"
+    assert client.get("/api/v1/reports/overview").status_code == 403
+    assert client.get("/api/v1/imports").status_code == 403
     assert client.post("/api/v1/customers", json={
         "customer_code": "CUST-STAFF-01",
         "name": "Unauthorized Customer",
