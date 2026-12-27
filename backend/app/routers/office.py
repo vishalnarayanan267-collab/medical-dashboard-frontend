@@ -109,16 +109,18 @@ def _task_dict(task: Task, staff: StaffProfile | None = None):
 
 
 @router.get("/staff")
-def list_staff(principal: Principal = Depends(get_current_principal), db: Session = Depends(get_db)):
+def list_staff(include_inactive: bool = False, principal: Principal = Depends(get_current_principal), db: Session = Depends(get_db)):
     query = select(StaffProfile).where(
         StaffProfile.company_id == principal.company.id,
-        StaffProfile.is_active.is_(True),
     ).order_by(StaffProfile.full_name)
+    if not include_inactive or principal.membership.role == "staff":
+        query = query.where(StaffProfile.is_active.is_(True))
     if principal.membership.role == "staff":
         query = query.where(StaffProfile.user_id == principal.user.id)
     profiles = db.scalars(query).all()
     return [{
         "id": str(p.id),
+        "user_id": str(p.user_id),
         "employee_code": p.employee_code,
         "full_name": p.full_name,
         "designation": p.designation,
