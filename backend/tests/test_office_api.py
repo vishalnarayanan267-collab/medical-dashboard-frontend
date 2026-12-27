@@ -14,13 +14,13 @@ from sqlalchemy.orm import sessionmaker
 
 from app.main import app
 from app.database import get_db
-from app.models import Company, Customer, FinancialYear, ImportBatch, ImportRow, Membership, StaffProfile, Task, User
+from app.models import Company, Customer, FinancialYear, ImportBatch, ImportRow, Membership, ReportingFact, StaffProfile, Task, User
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 TABLES = (
-    "user_sessions", "auth_rate_limits", "expenses", "reminder_drafts", "tasks", "audit_events", "import_rows",
+    "user_sessions", "auth_rate_limits", "reporting_facts", "expenses", "reminder_drafts", "tasks", "audit_events", "import_rows",
     "imports", "customers", "financial_years", "staff_profiles", "memberships",
     "users", "companies",
 )
@@ -434,6 +434,8 @@ def test_customer_phone_is_encrypted_at_rest_and_available_to_authorized_staff(c
     visible = client.get("/api/v1/customers")
     assert visible.status_code == 200
     assert visible.json()[0]["phone"] == "+919876543210"
+    assert client.get("/api/v1/reports/overview").status_code == 403
+    assert client.get("/api/v1/imports").status_code == 403
     assert client.post("/api/v1/customers", json={
         "customer_code": "CUST-STAFF-01",
         "name": "Unauthorized Customer",
@@ -466,3 +468,210 @@ def test_customer_phone_can_be_rotated_or_cleared_without_plaintext_storage(clie
         "phone": "not-a-phone",
     })
     assert invalid.status_code == 422
+
+
+
+def test_accepted_sales_import_promotes_idempotent_reporting_facts_and_reports(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    mapping = {
+        "invoice_number": "Invoice",
+        "invoice_date": "Date",
+        "customer_code": "Party Code",
+        "total_amount": "Total",
+        "outstanding_amount": "Balance",
+        "customer_name": "Party Name",
+        "due_date": "Due",
+    }
+    first_csv = (
+        "Invoice,Date,Party Code,Total,Balance,Party Name,Due\n"
+        "INV-101,2026-12-01,C-01,12500.00,2500.00,Hospital One,2026-12-20\n"
+        "INV-102,2026-12-02,C-02,8500.00,0.00,Hospital Two,2026-12-22\n"
+    ).encode()
+    first = client.post(
+        "/api/v1/imports/upload",
+        data={"report_type": "sales_invoices", "financial_year_id": str(fy_id),
+              "column_mapping": __import__("json").dumps(mapping)},
+        files={"file": ("sales-dec.csv", first_csv, "text/csv")},
+    )
+    assert first.status_code == 201, first.text
+    accepted = client.post(f"/api/v1/imports/{first.json()['id']}/accept")
+    assert accepted.status_code == 200, accepted.text
+    assert accepted.json()["reconciliation_status"] == "pending"
+    reconciled = client.post("/api/v1/imports/" + first.json()["id"] + "/reconcile", json={"control_row_count": 2, "control_total": "21000.00"})
+    assert reconciled.status_code == 200, reconciled.text
+    assert reconciled.json()["reconciliation_status"] == "matched"
+    assert reconciled.json()["promoted_count"] == 2
+
+    overview = client.get(f"/api/v1/reports/overview?financial_year_id={fy_id}")
+    assert overview.status_code == 200, overview.text
+    assert overview.json()["sales_total"] == "21000.00"
+    assert overview.json()["outstanding_total"] == "2500.00"
+    assert overview.json()["sales_invoice_count"] == 2
+    assert overview.json()["unique_customers"] == 2
+
+    sales = client.get(f"/api/v1/reports/sales?financial_year_id={fy_id}")
+    assert sales.status_code == 200
+    assert sales.json()["invoice_count"] == 2
+    assert len(sales.json()["top_customers"]) == 2
+
+    receivables = client.get(f"/api/v1/reports/receivables?financial_year_id={fy_id}")
+    assert receivables.status_code == 200
+    assert receivables.json()["open_invoice_count"] == 1
+    assert receivables.json()["rows"][0]["outstanding_amount"] == "2500.00"
+
+    updated_csv = (
+        "Invoice,Date,Party Code,Total,Balance,Party Name,Due\n"
+        "INV-101,2026-12-01,C-01,13000.00,1000.00,Hospital One,2026-12-20\n"
+    ).encode()
+    second = client.post(
+        "/api/v1/imports/upload",
+        data={"report_type": "sales_invoices", "financial_year_id": str(fy_id),
+              "column_mapping": __import__("json").dumps(mapping)},
+        files={"file": ("sales-update.csv", updated_csv, "text/csv")},
+    )
+    assert second.status_code == 201, second.text
+    second_accept = client.post(f"/api/v1/imports/{second.json()['id']}/accept")
+    assert second_accept.status_code == 200
+    second_reconciled = client.post("/api/v1/imports/" + second.json()["id"] + "/reconcile", json={"control_row_count": 1, "control_total": "13000.00"})
+    assert second_reconciled.status_code == 200, second_reconciled.text
+    assert second_reconciled.json()["promoted_count"] == 1
+
+    overview_after = client.get(f"/api/v1/reports/overview?financial_year_id={fy_id}")
+    assert overview_after.json()["sales_total"] == "21500.00"
+    assert overview_after.json()["outstanding_total"] == "1000.00"
+
+    with TestingSession() as db:
+        db.info["company_id"] = str(account["company_id"])
+        count = db.query(ReportingFact).filter(
+            ReportingFact.company_id == account["company_id"],
+            ReportingFact.financial_year_id == fy_id,
+            ReportingFact.report_type == "sales_invoices",
+        ).count()
+        assert count == 2
+
+
+def test_inventory_import_requires_snapshot_date_and_reports_latest_snapshot(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    mapping = {
+        "item_code": "Code", "item_name": "Item", "quantity": "Qty",
+        "unit": "Unit", "rate": "Rate", "as_of_date": "Snapshot Date",
+        "stock_value": "Value",
+    }
+    csv_bytes = (
+        "Code,Item,Qty,Unit,Rate,Snapshot Date,Value\n"
+        "ST-01,Gloves,100,boxes,120.00,2026-12-20,12000.00\n"
+        "ST-02,Syringes,50,boxes,80.00,2026-12-20,4000.00\n"
+    ).encode()
+    uploaded = client.post(
+        "/api/v1/imports/upload",
+        data={"report_type": "inventory", "financial_year_id": str(fy_id),
+              "column_mapping": __import__("json").dumps(mapping)},
+        files={"file": ("stock.csv", csv_bytes, "text/csv")},
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    assert uploaded.json()["status"] == "validated"
+    accepted = client.post("/api/v1/imports/" + uploaded.json()["id"] + "/accept")
+    assert accepted.status_code == 200
+    reconciled = client.post("/api/v1/imports/" + uploaded.json()["id"] + "/reconcile", json={"control_row_count": 2, "control_total": "16000.00"})
+    assert reconciled.status_code == 200, reconciled.text
+    inventory = client.get(f"/api/v1/reports/inventory?financial_year_id={fy_id}")
+    assert inventory.status_code == 200
+    assert inventory.json()["as_of_date"] == "2026-12-20"
+    assert inventory.json()["item_count"] == 2
+    assert inventory.json()["inventory_value"] == "16000.00"
+
+
+def test_import_rejects_duplicate_business_keys_within_a_csv(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    mapping = {
+        "invoice_number": "Invoice", "invoice_date": "Date", "customer_code": "Party",
+        "total_amount": "Total", "outstanding_amount": "Balance",
+    }
+    csv_bytes = (
+        "Invoice,Date,Party,Total,Balance\n"
+        "INV-DUP,2026-12-01,C-01,100.00,0.00\n"
+        "INV-DUP,2026-12-02,C-02,200.00,0.00\n"
+    ).encode()
+    response = client.post(
+        "/api/v1/imports/upload",
+        data={"report_type": "sales_invoices", "financial_year_id": str(fy_id),
+              "column_mapping": __import__("json").dumps(mapping)},
+        files={"file": ("duplicates.csv", csv_bytes, "text/csv")},
+    )
+    assert response.status_code == 201
+    assert response.json()["status"] == "failed"
+    assert response.json()["validation_summary"]["errors"][0]["code"] == "duplicate_business_key_in_file"
+
+
+def test_mismatched_tally_control_total_does_not_promote_reporting_facts(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    mapping = {
+        "invoice_number": "Invoice", "invoice_date": "Date", "customer_code": "Party",
+        "total_amount": "Total", "outstanding_amount": "Balance",
+    }
+    csv_bytes = (
+        "Invoice,Date,Party,Total,Balance\n"
+        "INV-MISMATCH,2026-12-01,C-01,1000.00,0.00\n"
+    ).encode()
+    uploaded = client.post(
+        "/api/v1/imports/upload",
+        data={"report_type": "sales_invoices", "financial_year_id": str(fy_id),
+              "column_mapping": __import__("json").dumps(mapping)},
+        files={"file": ("mismatch.csv", csv_bytes, "text/csv")},
+    )
+    assert uploaded.status_code == 201
+    batch_id = uploaded.json()["id"]
+    assert client.post("/api/v1/imports/" + batch_id + "/accept").status_code == 200
+    mismatch = client.post("/api/v1/imports/" + batch_id + "/reconcile", json={
+        "control_row_count": 1, "control_total": "999.00",
+    })
+    assert mismatch.status_code == 200
+    assert mismatch.json()["reconciliation_status"] == "mismatch"
+    overview = client.get("/api/v1/reports/overview?financial_year_id=" + str(fy_id))
+    assert overview.status_code == 200
+    assert overview.json()["sales_invoice_count"] == 0
+
+    matched = client.post("/api/v1/imports/" + batch_id + "/reconcile", json={
+        "control_row_count": 1, "control_total": "1000.00",
+    })
+    assert matched.status_code == 200
+    assert matched.json()["reconciliation_status"] == "matched"
+    assert matched.json()["promoted_count"] == 1
+
+
+def test_failed_import_can_be_retried_with_corrected_column_mapping(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    csv_bytes = (
+        "Invoice,Date,Party,Total,Balance\n"
+        "INV-RETRY,2026-12-01,C-01,500.00,0.00\n"
+    ).encode()
+    base_data = {"report_type": "sales_invoices", "financial_year_id": str(fy_id)}
+    wrong_mapping = {
+        "invoice_number": "Wrong Header", "invoice_date": "Date", "customer_code": "Party",
+        "total_amount": "Total", "outstanding_amount": "Balance",
+    }
+    failed = client.post(
+        "/api/v1/imports/upload",
+        data={**base_data, "column_mapping": __import__("json").dumps(wrong_mapping)},
+        files={"file": ("retry.csv", csv_bytes, "text/csv")},
+    )
+    assert failed.status_code == 201
+    assert failed.json()["status"] == "failed"
+
+    correct_mapping = {
+        "invoice_number": "Invoice", "invoice_date": "Date", "customer_code": "Party",
+        "total_amount": "Total", "outstanding_amount": "Balance",
+    }
+    retried = client.post(
+        "/api/v1/imports/upload",
+        data={**base_data, "column_mapping": __import__("json").dumps(correct_mapping)},
+        files={"file": ("retry.csv", csv_bytes, "text/csv")},
+    )
+    assert retried.status_code == 201, retried.text
+    assert retried.json()["id"] == failed.json()["id"]
+    assert retried.json()["status"] == "validated"

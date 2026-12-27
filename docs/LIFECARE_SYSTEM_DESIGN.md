@@ -52,8 +52,9 @@ Backend authorization is authoritative; hiding a button in React is not a securi
 4. SHA-256 duplicate detection prevents repeat processing in the same company/report/FY scope.
 5. Any invalid row fails the batch; no normalized rows are stored.
 6. Fully valid rows are stored as normalized staging data only; the original upload is not retained as a durable file.
-7. The owner accepts or rejects the staged batch. Rejection discards normalized rows while retaining audit metadata.
-8. Acceptance does not post to Tally or populate financial charts. A separate reconciliation process must compare counts and totals with Tally before canonical reporting facts are created.
+7. The owner accepts or rejects the staged batch. Acceptance only authorizes reconciliation; it does not publish figures. Rejection discards normalized rows while retaining audit metadata.
+8. The owner enters the matching Tally control row count and total. A mismatch keeps the batch out of reporting; the owner may correct the control values and retry.
+9. Only an exact row-count match and a total match within ₹0.01 promotes normalized rows into canonical reporting facts. This still does not post ledger entries to Tally.
 
 Supported staging types: sales invoices, receipts, purchase invoices and inventory snapshots.
 
@@ -80,3 +81,10 @@ The API uses a JSON keyring injected through `CUSTOMER_PHONE_KEYS_JSON` and an a
 The encryption service uses AES-256-GCM with a fresh 12-byte nonce per encryption and authenticated associated data containing the company ID and key version. The database stores nonce+ciphertext and the key version; plaintext is returned only through the authenticated customer API. Audit metadata never contains phone values.
 
 For rotation, inject both the old and new key versions, set the new active version, take and verify a backup, run `python scripts/rotate_customer_phone_keys.py --company-id <UUID>` as a dry run, review the counts, then run with `--apply`. Retain the old key until every row has been re-encrypted and restore/recovery has been tested. Never print, commit or send keys to ChatGPT.
+
+
+## Canonical reporting facts
+
+When the owner reconciles an accepted import against Tally control row count and total (within ₹0.01), normalized rows are promoted transactionally into `reporting_facts`. The fact key is the invoice/receipt/purchase voucher number, or item code plus snapshot date for inventory. A later accepted import for the same key updates the existing fact rather than double-counting it. The reports API reads only these owner-reconciled facts and remains company-scoped by PostgreSQL RLS.
+
+The overview reports sales invoiced, open receivables, receipts, purchases and the latest dated inventory snapshot. Sales are grouped by invoice date; receivables are derived from the mapped outstanding amount and due date. No forecast targets, reorder thresholds, tax treatment or ledger postings are inferred. These totals remain subject to reconciliation with Tally.

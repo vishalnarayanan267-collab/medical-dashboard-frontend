@@ -3,7 +3,7 @@ import { loginWithPassword, getCurrentUser, logoutSession } from "./lib/lifecare
 import LifeCareOffice from "./LifeCareOffice.jsx";
 import LifeCareImportCenter from "./LifeCareImportCenter.jsx";
 import LifeCareCustomerMaster from "./LifeCareCustomerMaster.jsx";
-import { PaymentsPage, SalesAnalyticsPage, InventoryPage as TallyInventoryPage, LifeCareOverview } from "./LifeCareOperations.jsx";
+import { LifeCareReportingDashboard, SalesAnalyticsPage, PaymentsPage, InventoryPage as TallyInventoryPage } from "./LifeCareReporting.jsx";
 import {
   Search, Bell, MessageSquare, Settings, Sun, Moon, Menu, X,
   LayoutDashboard, TrendingUp, TrendingDown, Package, Users, CreditCard,
@@ -72,13 +72,6 @@ const stockStatus = [
   { name: "Low Stock", value: 17 },
   { name: "Out of Stock", value: 6 },
   { name: "Overstock", value: 9 },
-];
-
-const demandTrend = [
-  { m: "Feb", actual: 940, forecast: 900 }, { m: "Mar", actual: 1010, forecast: 980 },
-  { m: "Apr", actual: 970, forecast: 1000 }, { m: "May", actual: 1080, forecast: 1040 },
-  { m: "Jun", actual: 1150, forecast: 1110 }, { m: "Jul", actual: 1190, forecast: 1170 },
-  { m: "Aug", actual: null, forecast: 1230 }, { m: "Sep", actual: null, forecast: 1290 },
 ];
 
 const recentTransactions = [
@@ -934,9 +927,10 @@ function LoginPage({ onSuccess }) {
 /*  DASHBOARD SHELL — SIDEBAR + NAVBAR                                 */
 /* ------------------------------------------------------------------ */
 
-function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, setMobileOpen, dark, onLogout }) {
+function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, setMobileOpen, dark, identity, onLogout }) {
   const width = collapsed ? "w-20" : "w-64";
   const base = dark ? "bg-slate-900 border-slate-800" : "bg-white border-slate-200";
+  const visibleNavItems = identity?.role === "staff" ? NAV_ITEMS.filter((item) => ["home", "customers", "staff"].includes(item.key)) : NAV_ITEMS;
 
   const Item = ({ item, active }) => (
     <button
@@ -962,7 +956,7 @@ function Sidebar({ section, setSection, collapsed, setCollapsed, mobileOpen, set
           {!collapsed && <span className={`font-semibold truncate ${dark ? "text-white" : "text-slate-800"}`}>LifeCare <span className="text-blue-500">Office</span></span>}
         </div>
         <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1">
-          {NAV_ITEMS.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
+          {visibleNavItems.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
           <div className={`my-3 h-px ${dark ? "bg-slate-800" : "bg-slate-200"}`} />
           {NAV_FOOTER.map((item) => <Item key={item.key} item={item} active={section === item.key} />)}
           <button onClick={onLogout} className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-colors ${dark ? "text-red-400 hover:bg-red-950/40" : "text-red-600 hover:bg-red-50"}`}>
@@ -1059,466 +1053,22 @@ function Navbar({ collapsed, dark, setDark, setMobileOpen, section, identity, on
 /*  PAGES                                                               */
 /* ------------------------------------------------------------------ */
 
-function HomePage({ dark, setSection }) {
-  const axisColor = dark ? "#64748B" : "#94A3B8";
-  const gridColor = dark ? "#334155" : "#E2E8F0";
-  const textMain = dark ? "text-white" : "text-slate-800";
-  const textSub = dark ? "text-slate-400" : "text-slate-500";
+function HomePage({ setSection }) {
+  return <LifeCareReportingDashboard onNavigate={setSection} />;
+}
 
-  const quickActions = [
-    { icon: Upload, label: "Upload CSV", to: "upload" },
-    { icon: FileText, label: "Generate Report", to: null },
-    { icon: Activity, label: "Forecast Demand", to: "forecasting" },
-    { icon: Download, label: "Export PDF", to: null },
-  ];
-
+function ForecastingPage() {
   return (
-    <div className="space-y-6">
-      <LifeCareOverview />
-      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">PREVIEW DATA ONLY — sample charts are illustrative, not LifeCare accounts. Use the imported-data panel and reconcile all figures with TallyPrime. This preview is not protected for real office data.</div>
-      {/* Executive KPIs — legacy demonstration data, not live company figures */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {PRIMARY_KPIS.map((k) => <KpiCard key={k.label} item={k} dark={dark} />)}
-      </div>
-      <div className="grid grid-cols-3 gap-4">
-        {SECONDARY_KPIS.map((k) => (
-          <div key={k.label} className={`rounded-2xl border p-4 flex items-center gap-3 ${dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200"}`}>
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${colorMap[k.color].bg}`}><k.icon className={`h-4 w-4 ${colorMap[k.color].text}`} /></div>
-            <div className="min-w-0">
-              <p className={`text-sm font-semibold truncate ${textMain}`}>{k.value}</p>
-              <p className={`text-xs truncate ${textSub}`}>{k.label}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
-          <Panel title="Monthly Sales Trend" subtitle="Revenue vs. target" dark={dark}>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={revenueTrend}>
-                  <defs>
-                    <linearGradient id="rev" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                  <XAxis dataKey="m" tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} />
-                  <YAxis tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} tickFormatter={fmtK} />
-                  <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12, border: "1px solid #E2E8F0" }} />
-                  <Area type="monotone" dataKey="revenue" stroke="#2563EB" strokeWidth={2.5} fill="url(#rev)" name="Revenue" />
-                  <Line type="monotone" dataKey="target" stroke="#94A3B8" strokeWidth={2} strokeDasharray="4 4" dot={false} name="Target" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </Panel>
-        </div>
-        <Panel title="Regional Sales" subtitle="Revenue by region" dark={dark}>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueByRegion}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} tickFormatter={fmtK} />
-                <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-                <Bar dataKey="value" fill="#F59E0B" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-5">
-        <Panel title="Top Selling Products" dark={dark}>
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={topProducts} layout="vertical" margin={{ left: 10 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} horizontal={false} />
-                <XAxis type="number" tick={{ fontSize: 10, fill: axisColor }} axisLine={false} tickLine={false} tickFormatter={fmtK} />
-                <YAxis type="category" dataKey="name" width={95} tick={{ fontSize: 10, fill: axisColor }} axisLine={false} tickLine={false} />
-                <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-                <Bar dataKey="revenue" fill="#16A34A" radius={[0, 6, 6, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="Inventory Distribution" subtitle="Value by category" dark={dark}>
-          <div className="h-56 flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={inventoryDistribution} dataKey="value" nameKey="name" innerRadius={45} outerRadius={75} paddingAngle={3}>
-                  {inventoryDistribution.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-                </Pie>
-                <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="Low Stock Trend" subtitle="SKUs below reorder point" dark={dark}>
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={lowStockTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                <XAxis dataKey="m" tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-                <Line type="monotone" dataKey="count" stroke="#DC2626" strokeWidth={2.5} dot={{ r: 3 }} name="Low stock SKUs" />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      </div>
-
-      <Panel title="Payment Collection" subtitle="Collected vs. pending, by month" dark={dark}>
-        <div className="h-56">
-          <ResponsiveContainer width="100%" height="100%">
-            <BarChart data={paymentCollection}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-              <XAxis dataKey="m" tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} tickFormatter={fmtK} />
-              <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Bar dataKey="collected" stackId="a" fill="#16A34A" radius={[0, 0, 0, 0]} name="Collected" />
-              <Bar dataKey="pending" stackId="a" fill="#F59E0B" radius={[6, 6, 0, 0]} name="Pending" />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
-      </Panel>
-
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
-          <DataQualityCard quality={DATA_QUALITY_FALLBACK.sales} datasetLabel="Sales" dark={dark} />
-        </div>
-        <AlertsPanel dark={dark} />
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
-          <Panel title="Recent Transactions" dark={dark}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className={`text-left border-b ${dark ? "border-slate-700 text-slate-400" : "border-slate-100 text-slate-400"}`}>
-                    <th className="pb-2 font-medium">ID</th><th className="pb-2 font-medium">Customer</th><th className="pb-2 font-medium">Amount</th><th className="pb-2 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentTransactions.map((t) => (
-                    <tr key={t.id} className={`border-b last:border-0 ${dark ? "border-slate-700/60" : "border-slate-50"}`}>
-                      <td className={`py-2.5 font-medium ${textMain}`}>{t.id}</td>
-                      <td className={`py-2.5 ${textSub} max-w-[180px] truncate`}>{t.customer}</td>
-                      <td className={`py-2.5 ${textMain}`}>{fmt(t.amount)}</td>
-                      <td className="py-2.5"><span className={`text-xs px-2 py-1 rounded-full border ${statusStyle(t.status)}`}>{t.status}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-        </div>
-        <Panel title="Low Stock Products" dark={dark}>
-          <div className="space-y-3">
-            {lowStockProducts.map((p) => (
-              <div key={p.sku} className="flex items-center justify-between">
-                <div>
-                  <p className={`text-sm font-medium ${textMain}`}>{p.name}</p>
-                  <p className={`text-xs ${textSub}`}>{p.stock} units left</p>
-                </div>
-                <span className={`text-xs px-2 py-1 rounded-full border ${statusStyle(p.status)}`}>{p.status}</span>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-
-      <div className="grid lg:grid-cols-3 gap-5">
-        <div className="lg:col-span-2">
-          <Panel title="Top Customers" dark={dark}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className={`text-left border-b ${dark ? "border-slate-700 text-slate-400" : "border-slate-100 text-slate-400"}`}>
-                    <th className="pb-2 font-medium">Customer</th><th className="pb-2 font-medium">Orders</th><th className="pb-2 font-medium">Revenue</th><th className="pb-2 font-medium">Tier</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {topCustomers.map((c) => (
-                    <tr key={c.name} className={`border-b last:border-0 ${dark ? "border-slate-700/60" : "border-slate-50"}`}>
-                      <td className={`py-2.5 font-medium ${textMain}`}>{c.name}</td>
-                      <td className={`py-2.5 ${textSub}`}>{c.orders}</td>
-                      <td className={`py-2.5 ${textMain}`}>{fmt(c.revenue)}</td>
-                      <td className="py-2.5"><span className="text-xs px-2 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">{c.tier}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </Panel>
-        </div>
-        <Panel title="Quick Actions" dark={dark}>
-          <div className="grid grid-cols-2 gap-3">
-            {quickActions.map((a) => (
-              <button
-                key={a.label}
-                onClick={a.to ? () => setSection(a.to) : undefined}
-                className={`flex flex-col items-center gap-2 rounded-xl border py-4 text-xs font-medium transition-colors ${dark ? "border-slate-700 hover:bg-slate-700 text-slate-300" : "border-slate-200 hover:bg-slate-50 text-slate-600"} ${!a.to ? "opacity-60 cursor-default" : ""}`}
-              >
-                <a.icon className="h-5 w-5 text-blue-600" /> {a.label}
-              </button>
-            ))}
-          </div>
-        </Panel>
-      </div>
+    <div className="rounded-xl border border-slate-200 bg-white p-6">
+      <h2 className="text-xl font-semibold text-slate-900">Forecasting is not enabled yet</h2>
+      <p className="mt-2 text-sm text-slate-600">
+        Forecasts will be enabled only after sufficient Tally-reconciled monthly history is available and the model has been back-tested. This page deliberately does not display sample predictions as business forecasts.
+      </p>
+      <p className="mt-3 text-xs text-slate-500">Current status: waiting for verified reporting history and forecast accuracy validation.</p>
     </div>
   );
 }
 
-function AnalyticsPage({ dark }) {
-  const [category, setCategory] = useState("All categories");
-  const axisColor = dark ? "#64748B" : "#94A3B8";
-  const gridColor = dark ? "#334155" : "#E2E8F0";
-  const textMain = dark ? "text-white" : "text-slate-800";
-  const textSub = dark ? "text-slate-400" : "text-slate-500";
-  const cats = ["All categories", ...new Set(salesHistory.map((s) => s.category))];
-  const filtered = category === "All categories" ? salesHistory : salesHistory.filter((s) => s.category === category);
-  const cards = [
-    { label: "Total Revenue", value: fmt(2438500), icon: DollarSign, color: "blue" },
-    { label: "Daily Revenue", value: fmt(48290), icon: Calendar, color: "green" },
-    { label: "Weekly Revenue", value: fmt(312400), icon: TrendingUp, color: "amber" },
-    { label: "Monthly Revenue", value: fmt(612400), icon: BarChart3, color: "blue" },
-    { label: "Growth", value: "+18.7%", icon: ArrowUpRight, color: "green" },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        {cards.map((k) => (
-          <div key={k.label} className={`rounded-2xl border p-4 shadow-sm ${dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200"}`}>
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center mb-3 ${colorMap[k.color].bg}`}><k.icon className={`h-4 w-4 ${colorMap[k.color].text}`} /></div>
-            <p className={`text-lg font-semibold ${textMain}`}>{k.value}</p>
-            <p className={`text-xs ${textSub}`}>{k.label}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-5">
-        <Panel title="Daily Sales" subtitle="Last 14 days" dark={dark}>
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={dailySales}>
-                <defs>
-                  <linearGradient id="ds" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#2563EB" stopOpacity={0.35} /><stop offset="95%" stopColor="#2563EB" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                <XAxis dataKey="d" tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} tickFormatter={fmtK} />
-                <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-                <Area type="monotone" dataKey="sales" stroke="#2563EB" strokeWidth={2.5} fill="url(#ds)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="Revenue by Region" dark={dark}>
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={revenueByRegion}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                <XAxis dataKey="name" tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} tickFormatter={fmtK} />
-                <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-                <Bar dataKey="value" fill="#F59E0B" radius={[6, 6, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      </div>
-
-      <Panel
-        title="Sales History"
-        dark={dark}
-        right={
-          <div className="flex items-center gap-2">
-            <Filter className={`h-4 w-4 ${textSub}`} />
-            <select value={category} onChange={(e) => setCategory(e.target.value)} className={`text-xs rounded-lg border px-2.5 py-1.5 ${dark ? "bg-slate-700 border-slate-600 text-slate-200" : "bg-white border-slate-200 text-slate-600"}`}>
-              {cats.map((c) => <option key={c}>{c}</option>)}
-            </select>
-          </div>
-        }
-      >
-        <div className="overflow-x-auto">
-          <table className="w-full text-sm">
-            <thead>
-              <tr className={`text-left border-b ${dark ? "border-slate-700 text-slate-400" : "border-slate-100 text-slate-400"}`}>
-                <th className="pb-2 font-medium">Order</th><th className="pb-2 font-medium">Date</th><th className="pb-2 font-medium">Customer</th><th className="pb-2 font-medium">Category</th><th className="pb-2 font-medium">Amount</th><th className="pb-2 font-medium">Status</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map((s) => (
-                <tr key={s.id} className={`border-b last:border-0 ${dark ? "border-slate-700/60" : "border-slate-50"}`}>
-                  <td className={`py-2.5 font-medium ${textMain}`}>{s.id}</td>
-                  <td className={`py-2.5 ${textSub}`}>{s.date}</td>
-                  <td className={`py-2.5 ${textSub}`}>{s.customer}</td>
-                  <td className={`py-2.5 ${textSub}`}>{s.category}</td>
-                  <td className={`py-2.5 ${textMain}`}>{fmt(s.amount)}</td>
-                  <td className="py-2.5"><span className={`text-xs px-2 py-1 rounded-full border ${statusStyle(s.status)}`}>{s.status}</span></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Panel>
-
-      <StatisticsPanel dark={dark} />
-    </div>
-  );
-}
-
-function InventoryPage({ dark }) {
-  const gridColor = dark ? "#334155" : "#E2E8F0";
-  const axisColor = dark ? "#64748B" : "#94A3B8";
-  const textMain = dark ? "text-white" : "text-slate-800";
-  const textSub = dark ? "text-slate-400" : "text-slate-500";
-  const cards = [
-    { label: "Current Stock", value: "18,240 units", icon: Boxes, color: "blue" },
-    { label: "Low Stock", value: "17 SKUs", icon: AlertTriangle, color: "amber" },
-    { label: "Out of Stock", value: "6 SKUs", icon: PackageX, color: "red" },
-    { label: "Overstock", value: "9 SKUs", icon: PackageCheck, color: "blue" },
-    { label: "Inventory Value", value: fmt(1804200), icon: DollarSign, color: "green" },
-  ];
-
-  return (
-    <div className="space-y-6">
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        {cards.map((k) => (
-          <div key={k.label} className={`rounded-2xl border p-4 shadow-sm ${dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200"}`}>
-            <div className={`h-9 w-9 rounded-lg flex items-center justify-center mb-3 ${colorMap[k.color].bg}`}><k.icon className={`h-4 w-4 ${colorMap[k.color].text}`} /></div>
-            <p className={`text-lg font-semibold ${textMain}`}>{k.value}</p>
-            <p className={`text-xs ${textSub}`}>{k.label}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-5">
-        <Panel title="Inventory Distribution" subtitle="Value by category" dark={dark}>
-          <div className="h-56 flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
-              <PieChart>
-                <Pie data={inventoryDistribution} dataKey="value" nameKey="name" innerRadius={50} outerRadius={80} paddingAngle={2}>
-                  {inventoryDistribution.map((_, i) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
-                </Pie>
-                <Tooltip formatter={(v) => fmt(v)} contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-              </PieChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-        <Panel title="Stock Movement" subtitle="Units in vs. out" dark={dark}>
-          <div className="h-56">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={stockMovement}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-                <XAxis dataKey="m" tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 11, fill: axisColor }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-                <Bar dataKey="in" fill="#16A34A" radius={[6, 6, 0, 0]} name="Stock In" />
-                <Bar dataKey="out" fill="#DC2626" radius={[6, 6, 0, 0]} name="Stock Out" />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </Panel>
-      </div>
-
-      <div className="grid lg:grid-cols-2 gap-5">
-        <Panel title="Inventory List" dark={dark}>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className={`text-left border-b ${dark ? "border-slate-700 text-slate-400" : "border-slate-100 text-slate-400"}`}>
-                  <th className="pb-2 font-medium">Product</th><th className="pb-2 font-medium">Stock</th><th className="pb-2 font-medium">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {inventoryList.map((p) => (
-                  <tr key={p.sku} className={`border-b last:border-0 ${dark ? "border-slate-700/60" : "border-slate-50"}`}>
-                    <td className="py-2.5">
-                      <p className={`font-medium ${textMain}`}>{p.name}</p>
-                      <p className={`text-xs ${textSub}`}>{p.sku} · {p.category}</p>
-                    </td>
-                    <td className={`py-2.5 ${textMain}`}>{p.stock}</td>
-                    <td className="py-2.5"><span className={`text-xs px-2 py-1 rounded-full border ${statusStyle(p.status)}`}>{p.status}</span></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-        <Panel title="Reorder List" subtitle="Suggested purchase quantities" dark={dark}>
-          <div className="space-y-3">
-            {reorderList.map((r) => (
-              <div key={r.name} className="flex items-center justify-between">
-                <div>
-                  <p className={`text-sm font-medium ${textMain}`}>{r.name}</p>
-                  <p className={`text-xs ${textSub}`}>{r.current} in stock · reorder at {r.reorder}</p>
-                </div>
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-blue-50 text-blue-700 border border-blue-200">Order {r.suggested}</span>
-              </div>
-            ))}
-          </div>
-        </Panel>
-      </div>
-    </div>
-  );
-}
-
-const uploadStatusStyle = {
-  synced: { label: "Imported locally", chip: "bg-green-50 text-green-700 border-green-200" },
-  stale: { label: "Needs refresh", chip: "bg-amber-50 text-amber-700 border-amber-200" },
-  missing: { label: "Not uploaded", chip: "bg-slate-100 text-slate-500 border-slate-200" },
-};
-
-function ForecastingPage({ dark }) {
-  const axisColor = dark ? "#64748B" : "#94A3B8";
-  const gridColor = dark ? "#334155" : "#E2E8F0";
-  const textMain = dark ? "text-white" : "text-slate-800";
-  const textSub = dark ? "text-slate-400" : "text-slate-500";
-
-  return (
-    <div className="space-y-6">
-      <Panel title="Demand Forecast" subtitle="Actual vs. forecasted units" dark={dark}>
-        <div className="h-64">
-          <ResponsiveContainer width="100%" height="100%">
-            <LineChart data={demandTrend}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridColor} vertical={false} />
-              <XAxis dataKey="m" tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: axisColor }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: 12, fontSize: 12 }} />
-              <Legend wrapperStyle={{ fontSize: 12 }} />
-              <Line type="monotone" dataKey="actual" stroke="#2563EB" strokeWidth={2.5} name="Actual" connectNulls={false} />
-              <Line type="monotone" dataKey="forecast" stroke="#F59E0B" strokeWidth={2.5} strokeDasharray="5 4" name="Forecast" />
-            </LineChart>
-          </ResponsiveContainer>
-        </div>
-      </Panel>
-
-      <div className={`rounded-2xl border shadow-sm p-6 ${dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200"}`}>
-        <span className="text-xs font-semibold tracking-wide uppercase text-blue-600 bg-blue-50 px-3 py-1 rounded-full">Phase 2 — In progress</span>
-        <h3 className={`text-lg font-semibold mt-3 ${textMain}`}>Full forecasting model in development</h3>
-        <p className={`mt-2 text-sm ${textSub}`}>The chart above uses the same demand data the rest of the dashboard sees today. Once the Django backend's forecasting endpoint ships, it will replace the static forecast series with a live, seasonally-aware model.</p>
-        <div className="mt-5 grid grid-cols-1 sm:grid-cols-2 gap-3 text-left">
-          {["Seasonal trend detection", "Forecast accuracy score", "Recommended stock levels", "Per-product forecasts"].map((b) => (
-            <div key={b} className={`flex items-start gap-2 text-sm rounded-xl px-3 py-2 ${dark ? "bg-slate-700/50 text-slate-300" : "bg-slate-50 text-slate-600"}`}>
-              <CheckCircle2 className="h-4 w-4 text-blue-600 mt-0.5 shrink-0" />{b}
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 const AI_EXAMPLE_QUESTIONS = [
   "Which products need reordering?",
@@ -1541,7 +1091,7 @@ function AIAssistantPage({ dark }) {
           </div>
           <div>
             <h2 className={`font-semibold ${textMain}`}>Business AI Assistant</h2>
-            <p className={`text-xs mt-0.5 ${textSub}`}>Ask plain-language questions about your live sales, inventory, and payments data.</p>
+            <p className={`text-xs mt-0.5 ${textSub}`}>Future read-only assistant for owner-reconciled reporting data. Not connected yet.</p>
           </div>
         </div>
 
@@ -1574,7 +1124,7 @@ function AIAssistantPage({ dark }) {
             <Send className="h-4 w-4 text-white" />
           </button>
         </div>
-        <p className={`text-xs mt-2 ${textSub}`}>Sending is disabled in this preview — no backend is connected yet.</p>
+        <p className={`text-xs mt-2 ${textSub}`}>Input is disabled. No AI provider, customer data access or backend assistant connection is active.</p>
       </div>
     </div>
   );
@@ -1636,8 +1186,9 @@ export default function App() {
   }
 
   const renderSection = () => {
-    if (section === "home") return <HomePage dark={dark} setSection={setSection} />;
-    if (section === "upload") return <LifeCareImportCenter dark={dark} identity={identity} />;
+    if (identity?.role === "staff" && !["home", "customers", "staff"].includes(section)) return <LifeCareOffice identity={identity} />;
+    if (section === "home") return identity?.role === "staff" ? <LifeCareOffice identity={identity} /> : <HomePage setSection={setSection} />;
+    if (section === "upload") return identity?.role === "staff" ? <LifeCareOffice identity={identity} /> : <LifeCareImportCenter dark={dark} identity={identity} />;
     if (section === "analytics") return <SalesAnalyticsPage />;
     if (section === "inventory") return <TallyInventoryPage />;
     if (section === "forecasting") return <ForecastingPage dark={dark} />;
@@ -1652,12 +1203,12 @@ export default function App() {
 
   return (
     <div className={`min-h-screen ${dark ? "bg-slate-950" : "bg-slate-50"}`}>
-      <Sidebar section={section} setSection={setSection} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} dark={dark} onLogout={handleLogout} />
+      <Sidebar section={section} setSection={setSection} collapsed={collapsed} setCollapsed={setCollapsed} mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} dark={dark} identity={identity} onLogout={handleLogout} />
       <div className={`${collapsed ? "md:pl-20" : "md:pl-64"} transition-all duration-200`}>
         <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} identity={identity} onLogout={handleLogout} />
         <main className="p-4 sm:p-6">
           <div className={`mb-4 rounded-xl border px-4 py-3 text-sm ${dark ? "border-amber-900 bg-amber-950/40 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
-            <strong>Preview data only.</strong> Dashboard figures are illustrative samples, not LifeCare records. Do not use them for purchasing, credit, collections or staffing decisions. Connect approved and reconciled Tally imports before operational use.
+            <strong>Controlled preview environment.</strong> Financial reports show only owner-reconciled imports; control totals are matched before promotion. Use synthetic data until production hosting, encryption keys, backups and operational controls are approved.
           </div>
           {renderSection()}
         </main>

@@ -1,10 +1,10 @@
 from sqlalchemy import ForeignKeyConstraint
-from app.models import Base, Company, Customer, FinancialYear, ImportBatch, Membership, StaffProfile, User, UserSession
+from app.models import AuthRateLimit, Base, Company, Customer, FinancialYear, ImportBatch, Membership, ReportingFact, StaffProfile, User, UserSession
 
 
 def test_core_company_scoped_tables_exist():
     expected = {"companies", "users", "memberships", "staff_profiles", "financial_years",
-                "customers", "imports", "import_rows", "audit_events", "tasks", "reminder_drafts", "user_sessions"}
+                "customers", "imports", "import_rows", "reporting_facts", "auth_rate_limits", "audit_events", "tasks", "reminder_drafts", "user_sessions"}
     assert expected.issubset(set(Base.metadata.tables))
 
 
@@ -50,3 +50,12 @@ def test_user_sessions_store_refresh_hashes_and_revocation_state():
     assert "revoked_at" in columns
     assert "expires_at" in columns
     assert "refresh_token" not in columns
+
+
+
+def test_reporting_facts_are_company_and_financial_year_scoped():
+    constraints = [c for c in ReportingFact.__table__.constraints if isinstance(c, ForeignKeyConstraint)]
+    assert any(tuple(col.name for col in c.columns) == ("company_id", "financial_year_id") for c in constraints)
+    assert "normalized_data" in ReportingFact.__table__.columns
+    assert "source_import_id" in ReportingFact.__table__.columns
+    assert "key_hash" in AuthRateLimit.__table__.columns

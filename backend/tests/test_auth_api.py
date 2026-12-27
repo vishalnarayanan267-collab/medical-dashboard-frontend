@@ -28,6 +28,7 @@ TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=Fal
 TABLES = (
     "user_sessions",
     "auth_rate_limits",
+    "reporting_facts",
     "expenses",
     "reminder_drafts",
     "tasks",

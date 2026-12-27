@@ -126,6 +126,7 @@ class ImportBatch(Base):
         UniqueConstraint("company_id", "report_type", "financial_year_id", "file_sha256"),
         ForeignKeyConstraint(["company_id", "financial_year_id"], ["financial_years.company_id", "financial_years.id"], ondelete="RESTRICT"),
         CheckConstraint("status in ('uploaded', 'validated', 'accepted', 'rejected', 'failed')", name="valid_status"),
+        CheckConstraint("reconciliation_status in ('pending', 'matched', 'mismatch')", name="valid_reconciliation_status"),
         CheckConstraint("length(file_sha256) = 64", name="sha256_length"),
         Index("ix_imports_company_status", "company_id", "status"),
     )
@@ -142,6 +143,12 @@ class ImportBatch(Base):
     validation_summary: Mapped[dict] = mapped_column(JSON_DOCUMENT, nullable=False, default=dict)
     accepted_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconciliation_status: Mapped[str] = mapped_column(String(20), nullable=False, default="pending")
+    control_row_count: Mapped[int | None] = mapped_column(Integer)
+    control_total: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    reconciled_by_user_id: Mapped[UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"))
+    reconciled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reconciliation_summary: Mapped[dict] = mapped_column(JSON_DOCUMENT, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
 
@@ -282,3 +289,30 @@ class AuthRateLimit(Base):
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     blocked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())
+
+
+class ReportingFact(Base):
+    __tablename__ = "reporting_facts"
+    __table_args__ = (
+        UniqueConstraint("company_id", "financial_year_id", "report_type", "business_key", name="uq_reporting_fact_key"),
+        ForeignKeyConstraint(
+            ["company_id", "financial_year_id"],
+            ["financial_years.company_id", "financial_years.id"],
+            ondelete="RESTRICT",
+        ),
+        ForeignKeyConstraint(["source_import_id"], ["imports.id"], ondelete="RESTRICT"),
+        CheckConstraint("report_type in ('sales_invoices', 'receipts', 'purchases', 'inventory')", name="valid_report_type"),
+        CheckConstraint("source_row_number > 0", name="positive_source_row"),
+        Index("ix_reporting_facts_company_fy_type_date", "company_id", "financial_year_id", "report_type", "business_date"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    company_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("companies.id", ondelete="RESTRICT"), nullable=False)
+    financial_year_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    source_import_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("imports.id", ondelete="RESTRICT"), nullable=False)
+    report_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    business_key: Mapped[str] = mapped_column(String(200), nullable=False)
+    business_date: Mapped[date | None] = mapped_column(Date)
+    normalized_data: Mapped[dict] = mapped_column(JSON_DOCUMENT, nullable=False)
+    source_row_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    imported_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False, server_default=func.now())

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Papa from "papaparse";
 import {
   acceptImportBatch, createFinancialYear, getImportBatch,
-  listFinancialYears, listImportBatches, rejectImportBatch, uploadImportBatch,
+  listFinancialYears, listImportBatches, rejectImportBatch, reconcileImportBatch, uploadImportBatch,
 } from "./lib/lifecareApi.js";
 
 const REPORTS = {
@@ -23,8 +23,8 @@ const REPORTS = {
   },
   inventory: {
     label: "Inventory snapshot",
-    required: ["item_code", "item_name", "quantity", "unit", "rate"],
-    optional: ["stock_value", "as_of_date"],
+    required: ["item_code", "item_name", "quantity", "unit", "rate", "as_of_date"],
+    optional: ["stock_value"],
   },
 };
 
@@ -47,6 +47,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [showOptional, setShowOptional] = useState(false);
+  const [control, setControl] = useState({ row_count: "", total: "", note: "" });
   const owner = identity?.role === "owner";
   const schema = REPORTS[reportType];
   const bg = dark ? "bg-slate-800 border-slate-700" : "bg-white border-slate-200";
@@ -134,6 +135,7 @@ export default function LifeCareImportCenter({ dark, identity }) {
         ? `Validated ${result.row_count.toLocaleString("en-IN")} rows. Awaiting owner acceptance.`
         : "The file failed validation. No normalized rows were stored.");
       setSelectedBatch(await getImportBatch(result.id));
+      setControl({ row_count: "", total: "", note: "" });
       setFile(null);
       setHeaders([]);
       setMapping({});
@@ -154,12 +156,31 @@ export default function LifeCareImportCenter({ dark, identity }) {
         ? await acceptImportBatch(batchId)
         : await rejectImportBatch(batchId);
       setNotice(decision === "accept"
-        ? "Batch accepted. It remains a staged dataset; it has not updated the financial dashboard or Tally."
+        ? "Batch accepted for reconciliation. It will not appear in financial reports until the owner matches its Tally control totals."
         : "Batch rejected. Its normalized preview rows have been discarded.");
       setSelectedBatch(await getImportBatch(result.id));
+      setControl({ row_count: "", total: "", note: "" });
       await load();
     } catch (err) {
       setError(err.message || "Could not record the decision.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reconcile = async () => {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const result = await reconcileImportBatch(selectedBatch.id, control.row_count, control.total, control.note);
+      setSelectedBatch(await getImportBatch(result.id));
+      setNotice(result.reconciliation_status === "matched"
+        ? `Tally control totals matched. ${result.promoted_count} canonical reporting rows are now available to reports.`
+        : "Control totals do not match. Nothing from this batch was promoted to financial reports. Verify the Tally control totals and retry.");
+      await load();
+    } catch (err) {
+      setError(err.message || "Could not reconcile this import.");
     } finally {
       setBusy(false);
     }
@@ -280,13 +301,35 @@ export default function LifeCareImportCenter({ dark, identity }) {
               </table>
             </div>
           )}
-          {owner && selectedBatch.status === "validated" && (
+          {owner && (selectedBatch.status === "validated" || (selectedBatch.status === "accepted" && selectedBatch.reconciliation_status !== "matched")) && (
             <div className="mt-4 flex flex-wrap gap-2">
-              <button disabled={busy} onClick={() => decide(selectedBatch.id, "accept")} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white">Accept staged dataset</button>
+              {selectedBatch.status === "validated" && <button disabled={busy} onClick={() => decide(selectedBatch.id, "accept")} className="rounded-lg bg-green-600 px-4 py-2 text-sm font-semibold text-white">Accept for reconciliation</button>}
               <button disabled={busy} onClick={() => decide(selectedBatch.id, "reject")} className="rounded-lg border border-red-300 px-4 py-2 text-sm font-semibold text-red-700">Reject and discard rows</button>
             </div>
           )}
-          {selectedBatch.status === "accepted" && <p className="mt-3 text-xs text-amber-700">Accepted for staging only. This does not yet update the live financial dashboard or write back to Tally.</p>}
+          {selectedBatch.status === "accepted" && (
+            <div className="mt-4 space-y-3 rounded-lg border border-amber-200 bg-amber-50 p-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <strong className="text-sm text-amber-900">Tally control-total reconciliation</strong>
+                <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${selectedBatch.reconciliation_status === "matched" ? "bg-green-100 text-green-800" : selectedBatch.reconciliation_status === "mismatch" ? "bg-red-100 text-red-800" : "bg-amber-100 text-amber-800"}`}>{selectedBatch.reconciliation_status || "pending"}</span>
+              </div>
+              {selectedBatch.reconciliation_summary?.imported_total && (
+                <p className="text-xs text-amber-900">Imported total: ₹{selectedBatch.reconciliation_summary.imported_total} · Control total: ₹{selectedBatch.reconciliation_summary.control_total} · Imported rows: {selectedBatch.reconciliation_summary.imported_row_count} · Control rows: {selectedBatch.reconciliation_summary.control_row_count}</p>
+              )}
+              {selectedBatch.reconciliation_status !== "matched" && owner && (
+                <>
+                  <p className="text-xs text-amber-900">Enter the data-row count (excluding the header) and matching Tally control total: invoice total for sales/purchases, receipt amount for receipts, or stock value for inventory. Both must match before facts appear in reports.</p>
+                  <div className="grid gap-2 md:grid-cols-3">
+                    <input className={input} type="number" min="0" max="10000" step="1" placeholder="Tally row count" value={control.row_count} onChange={(e) => setControl({ ...control, row_count: e.target.value })} />
+                    <input className={input} type="number" min="0" step="0.01" placeholder="Tally control total (₹)" value={control.total} onChange={(e) => setControl({ ...control, total: e.target.value })} />
+                    <input className={input} maxLength={500} placeholder="Reconciliation note (optional)" value={control.note} onChange={(e) => setControl({ ...control, note: e.target.value })} />
+                  </div>
+                  <button type="button" disabled={busy || control.row_count === "" || !control.total} onClick={reconcile} className="rounded-lg bg-blue-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">{busy ? "Checking…" : "Compare with Tally and publish"}</button>
+                </>
+              )}
+              {selectedBatch.reconciliation_status === "matched" && <p className="text-xs text-green-800">Control totals matched. This batch is now available to the read-only financial reports. No ledger entry was posted.</p>}
+            </div>
+          )}
         </section>
       )}
 
@@ -294,8 +337,8 @@ export default function LifeCareImportCenter({ dark, identity }) {
         <h3 className={`font-semibold ${dark ? "text-white" : "text-slate-900"}`}>Recent import batches</h3>
         <div className="mt-3 divide-y divide-slate-200/50">
           {batches.length === 0 ? <p className={`py-3 text-sm ${muted}`}>No server-side imports yet.</p> : batches.map((batch) => (
-            <button type="button" key={batch.id} onClick={async () => { try { setSelectedBatch(await getImportBatch(batch.id)); setError(""); } catch (err) { setError(err.message); } }} className="flex w-full flex-wrap items-center justify-between gap-3 py-3 text-left">
-              <span><strong className={`block text-sm ${dark ? "text-slate-100" : "text-slate-800"}`}>{batch.source_filename}</strong><span className={`text-xs ${muted}`}>{REPORTS[batch.report_type]?.label || batch.report_type} · {batch.row_count} rows</span></span>
+            <button type="button" key={batch.id} onClick={async () => { try { setSelectedBatch(await getImportBatch(batch.id)); setControl({ row_count: "", total: "", note: "" }); setError(""); } catch (err) { setError(err.message); } }} className="flex w-full flex-wrap items-center justify-between gap-3 py-3 text-left">
+              <span><strong className={`block text-sm ${dark ? "text-slate-100" : "text-slate-800"}`}>{batch.source_filename}</strong><span className={`text-xs ${muted}`}>{REPORTS[batch.report_type]?.label || batch.report_type} · {batch.row_count} rows · reconciliation {batch.reconciliation_status || "pending"}</span></span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusClass(batch.status)}`}>{batch.status}</span>
             </button>
           ))}
