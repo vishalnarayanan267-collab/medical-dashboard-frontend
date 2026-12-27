@@ -109,3 +109,18 @@ export function changeOwnPassword(currentPassword, newPassword) {
     body: { current_password: currentPassword, new_password: newPassword },
   });
 }
+
+export function listOfficeExpenses() {
+  return request("/office/expenses");
+}
+
+export function createOfficeExpense(payload) {
+  return request("/office/expenses", { method: "POST", body: payload });
+}
+
+export function decideOfficeExpense(expenseId, decision, note) {
+  return request(`/office/expenses/${expenseId}/decision`, {
+    method: "POST",
+    body: { decision, note: note || null },
+  });
+}
