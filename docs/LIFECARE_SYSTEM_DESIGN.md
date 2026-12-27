@@ -58,9 +58,9 @@ Backend authorization is authoritative; hiding a button in React is not a securi
 Supported staging types: sales invoices, receipts, purchase invoices and inventory snapshots.
 
 ## Security baseline
-Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; CSRF on cookie-authenticated mutations; role and company checks; PostgreSQL RLS; hashed login throttles; audit events; explicit CSV mapping and fail-closed validation.
+Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; CSRF on cookie-authenticated mutations; role and company checks; PostgreSQL RLS; hashed login throttles; audit events; explicit CSV mapping and fail-closed validation; AES-256-GCM customer phone encryption and company-scoped customer APIs.
 
-Required before real business data: production secrets manager and key rotation; customer-phone encryption/key management; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
+Required before real business data: production secrets manager and key rotation; AES-256-GCM customer-phone encryption is implemented; production secrets-manager integration, key rotation/re-encryption and recovery procedures; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
 
 ## Production gates
 - Engineering preview: synthetic data only; CI migrations and API/frontend tests pass.
