@@ -34,7 +34,6 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["company_id", "staff_profile_id"], ["staff_profiles.company_id", "staff_profiles.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["submitted_by_user_id"], ["users.id"], ondelete="RESTRICT"),
         sa.ForeignKeyConstraint(["approved_by_user_id"], ["users.id"], ondelete="RESTRICT"),
-        sa.PrimaryKeyConstraint("id"),
     )
     op.create_index("ix_expenses_company_date", "expenses", ["company_id", "expense_date"])
     op.create_index("ix_expenses_company_status", "expenses", ["company_id", "status"])
