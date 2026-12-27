@@ -20,7 +20,7 @@ from app.security import hash_password
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 TABLES = (
-    "user_sessions", "reminder_drafts", "tasks", "audit_events", "import_rows",
+    "user_sessions", "expenses", "reminder_drafts", "tasks", "audit_events", "import_rows",
     "imports", "customers", "financial_years", "staff_profiles", "memberships",
     "users", "companies",
 )
@@ -146,3 +146,70 @@ def test_staff_cannot_create_task_and_unknown_company_task_is_hidden(client, acc
     assert denied.status_code == 403
     hidden = client.patch(f"/api/v1/office/tasks/{uuid.uuid4()}", json={"status": "done"})
     assert hidden.status_code == 404
+
+
+
+def test_staff_expense_submission_and_manager_approval_are_audited(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    provisioned = client.post("/api/v1/auth/users", json={
+        "email": "expense.staff@example.test",
+        "display_name": "Expense Staff",
+        "initial_password": "Staff-Initial-Password-2026!",
+        "role": "staff",
+        "employee_code": "LC-EXP-01",
+        "designation": "Field Assistant",
+    })
+    assert provisioned.status_code == 201
+
+    assert sign_in(client, "expense.staff@example.test", "Staff-Initial-Password-2026!").status_code == 200
+    submitted = client.post("/api/v1/office/expenses", json={
+        "category": "travel",
+        "description": "Local hospital visit travel",
+        "amount": "1250.50",
+        "expense_date": "2026-12-27",
+    })
+    assert submitted.status_code == 201, submitted.text
+    expense_id = submitted.json()["id"]
+    assert submitted.json()["amount"] == "1250.50"
+    assert submitted.json()["status"] == "submitted"
+
+    # A staff member cannot review/approve expenses.
+    assert client.post(
+        f"/api/v1/office/expenses/{expense_id}/decision",
+        json={"decision": "approve"},
+    ).status_code == 403
+
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    manager_list = client.get("/api/v1/office/expenses")
+    assert manager_list.status_code == 200
+    assert len(manager_list.json()) == 1
+
+    approved = client.post(
+        f"/api/v1/office/expenses/{expense_id}/decision",
+        json={"decision": "approve", "note": "Receipt checked"},
+    )
+    assert approved.status_code == 200, approved.text
+    assert approved.json()["status"] == "approved"
+    assert approved.json()["approved_by_user_id"]
+
+    activity = client.get("/api/v1/office/activity")
+    assert activity.status_code == 200
+    actions = [item["action"] for item in activity.json()]
+    assert "expense.submitted" in actions
+    assert "expense.approved" in actions
+
+
+def test_submitter_cannot_approve_their_own_expense(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    submitted = client.post("/api/v1/office/expenses", json={
+        "category": "office_supplies",
+        "description": "Printer paper and stationery",
+        "amount": "500.00",
+        "expense_date": "2026-12-27",
+    })
+    assert submitted.status_code == 201, submitted.text
+    decision = client.post(
+        f"/api/v1/office/expenses/{submitted.json()['id']}/decision",
+        json={"decision": "approve"},
+    )
+    assert decision.status_code == 403
