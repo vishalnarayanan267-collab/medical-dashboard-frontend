@@ -5,6 +5,7 @@ Revises: 0005_tenant_rls
 """
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 revision = "0006_reporting_facts"
 down_revision = "0005_tenant_rls"
@@ -22,7 +23,7 @@ def upgrade() -> None:
         sa.Column("report_type", sa.String(length=50), nullable=False),
         sa.Column("business_key", sa.String(length=200), nullable=False),
         sa.Column("business_date", sa.Date(), nullable=True),
-        sa.Column("normalized_data", sa.JSON(), nullable=False),
+        sa.Column("normalized_data", sa.JSON().with_variant(postgresql.JSONB(), "postgresql"), nullable=False),
         sa.Column("source_row_number", sa.Integer(), nullable=False),
         sa.Column("imported_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
         sa.UniqueConstraint("company_id", "financial_year_id", "report_type", "business_key",
