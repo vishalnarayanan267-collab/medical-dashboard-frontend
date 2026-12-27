@@ -269,7 +269,7 @@ def office_activity(principal: Principal = Depends(require_roles("owner", "admin
         .outerjoin(User, User.id == AuditEvent.actor_user_id)
         .where(
             AuditEvent.company_id == principal.company.id,
-            AuditEvent.resource_type == "task",
+            AuditEvent.resource_type.in_(("task", "expense")),
         )
         .order_by(AuditEvent.created_at.desc())
         .limit(20)
@@ -277,6 +277,7 @@ def office_activity(principal: Principal = Depends(require_roles("owner", "admin
     return [{
         "id": str(event.id),
         "action": event.action,
+        "resource_type": event.resource_type,
         "resource_id": event.resource_id,
         "actor_name": actor_name or "System",
         "created_at": event.created_at.isoformat() if event.created_at else None,
