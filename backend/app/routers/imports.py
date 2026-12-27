@@ -9,6 +9,7 @@ import hashlib
 import io
 import json
 from datetime import date, datetime, timezone
+import re
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -189,6 +190,52 @@ def _batch_dict(batch: ImportBatch):
         "accepted_at": batch.accepted_at.isoformat() if batch.accepted_at else None,
         "created_at": batch.created_at.isoformat() if batch.created_at else None,
     }
+
+
+
+@router.get("/financial-years")
+def list_financial_years(principal: Principal = Depends(require_roles("owner", "admin", "reviewer")),
+                         db: Session = Depends(get_db)):
+    years = db.scalars(
+        select(FinancialYear).where(FinancialYear.company_id == principal.company.id)
+        .order_by(FinancialYear.start_date.desc())
+    ).all()
+    return [{
+        "id": str(year.id), "label": year.label,
+        "start_date": year.start_date.isoformat(), "end_date": year.end_date.isoformat(),
+        "is_closed": year.is_closed,
+    } for year in years]
+
+
+@router.post("/financial-years", status_code=status.HTTP_201_CREATED)
+def create_financial_year(payload: dict, request: Request,
+                          db: Session = Depends(get_db),
+                          principal: Principal = Depends(require_roles("owner"))):
+    label = payload.get("label") if isinstance(payload, dict) else None
+    if not isinstance(label, str) or not re.fullmatch(r"\\d{4}-\\d{2}", label):
+        raise HTTPException(status_code=422, detail="Financial year label must use YYYY-YY format.")
+    start_year = int(label[:4])
+    if label != f"{start_year}-{(start_year + 1) % 100:02d}":
+        raise HTTPException(status_code=422, detail="Financial year label must represent consecutive years.")
+    start_date = date(start_year, 4, 1)
+    end_date = date(start_year + 1, 3, 31)
+    existing = db.scalar(select(FinancialYear).where(
+        FinancialYear.company_id == principal.company.id,
+        FinancialYear.label == label,
+    ))
+    if existing:
+        raise HTTPException(status_code=409, detail="This financial year already exists.")
+    year = FinancialYear(
+        company_id=principal.company.id, label=label,
+        start_date=start_date, end_date=end_date, is_closed=False,
+    )
+    db.add(year)
+    db.flush()
+    _audit(db, request, principal, "financial_year.created", year.id, {"label": label})
+    db.commit()
+    db.refresh(year)
+    return {"id": str(year.id), "label": year.label, "start_date": year.start_date.isoformat(),
+            "end_date": year.end_date.isoformat(), "is_closed": year.is_closed}
 
 
 @router.get("")
