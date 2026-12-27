@@ -602,3 +602,40 @@ def test_import_rejects_duplicate_business_keys_within_a_csv(client, account):
     assert response.status_code == 201
     assert response.json()["status"] == "failed"
     assert response.json()["validation_summary"]["errors"][0]["code"] == "duplicate_business_key_in_file"
+
+
+def test_mismatched_tally_control_total_does_not_promote_reporting_facts(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    fy_id = _create_financial_year(account)
+    mapping = {
+        "invoice_number": "Invoice", "invoice_date": "Date", "customer_code": "Party",
+        "total_amount": "Total", "outstanding_amount": "Balance",
+    }
+    csv_bytes = (
+        "Invoice,Date,Party,Total,Balance\\n"
+        "INV-MISMATCH,2026-12-01,C-01,1000.00,0.00\\n"
+    ).encode()
+    uploaded = client.post(
+        "/api/v1/imports/upload",
+        data={"report_type": "sales_invoices", "financial_year_id": str(fy_id),
+              "column_mapping": __import__("json").dumps(mapping)},
+        files={"file": ("mismatch.csv", csv_bytes, "text/csv")},
+    )
+    assert uploaded.status_code == 201
+    batch_id = uploaded.json()["id"]
+    assert client.post("/api/v1/imports/" + batch_id + "/accept").status_code == 200
+    mismatch = client.post("/api/v1/imports/" + batch_id + "/reconcile", json={
+        "control_row_count": 1, "control_total": "999.00",
+    })
+    assert mismatch.status_code == 200
+    assert mismatch.json()["reconciliation_status"] == "mismatch"
+    overview = client.get("/api/v1/reports/overview?financial_year_id=" + str(fy_id))
+    assert overview.status_code == 200
+    assert overview.json()["sales_invoice_count"] == 0
+
+    matched = client.post("/api/v1/imports/" + batch_id + "/reconcile", json={
+        "control_row_count": 1, "control_total": "1000.00",
+    })
+    assert matched.status_code == 200
+    assert matched.json()["reconciliation_status"] == "matched"
+    assert matched.json()["promoted_count"] == 1
