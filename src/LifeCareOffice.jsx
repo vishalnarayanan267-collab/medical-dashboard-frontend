@@ -246,7 +246,7 @@ export default function LifeCareOffice({ identity }) {
               <option value="">Company / self expense</option>
               {staff.map((person) => <option key={person.id} value={person.id}>{person.full_name}</option>)}
             </select>
-          ) : <p className="self-center text-xs text-slate-500">Submitted under your staff account.</p>}
+          ) : <p className="self-center text-xs text-slate-500">Submitted under your signed-in account.</p>}
           <div className="sm:col-span-2"><button disabled={saving} className={buttonClass}>{saving ? "Submitting…" : "Submit expense for review"}</button></div>
         </form>
       </Panel>
