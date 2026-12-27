@@ -45,7 +45,7 @@ function Header({ title, subtitle, report }) {
 function State({ report, hasData, children }) {
   if (report.loading) return <div className={panel + " text-sm text-slate-500"}>Loading accepted financial data…</div>;
   if (report.error) return <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{report.error}</div>;
-  if (!hasData) return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No owner-accepted data for this financial year. Upload a synthetic Tally CSV, map its exact columns, validate it and have the owner accept it before figures appear.</div>;
+  if (!hasData) return <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">No owner-reconciled data for this financial year. Upload a synthetic Tally CSV, map its exact columns, validate it and have the owner accept it before figures appear.</div>;
   return children;
 }
 
@@ -59,9 +59,9 @@ export function LifeCareReportingDashboard({ onNavigate }) {
   const d = report.data;
   const hasData = d && Object.values(d.data_sources || {}).some((n) => n > 0);
   return <div className="space-y-5">
-    <Header title="LifeCare business overview" subtitle="Owner-accepted, normalized Tally imports. TallyPrime remains the accounting source of truth." report={report} />
+    <Header title="LifeCare business overview" subtitle="Owner-reconciled, normalized Tally imports. TallyPrime remains the accounting source of truth." report={report} />
     <State report={report} hasData={hasData}>{d && <>
-      <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Accepted staging data only. Reconcile every total with Tally before decisions. No ledger entries are posted back to Tally.
+      <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-blue-900">Reconciled reporting data only. Reconcile every total with Tally before decisions. No ledger entries are posted back to Tally.
         {d.last_imported_at && <span className="block mt-1 text-xs">Latest accepted update: {new Date(d.last_imported_at).toLocaleString("en-IN")}</span>}
       </div>
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
