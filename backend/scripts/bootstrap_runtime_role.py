@@ -66,14 +66,21 @@ def bootstrap_database_roles(
                 )
             )
             cursor.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
-            cursor.execute(
-                "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public "
-                "FROM PUBLIC, anon, authenticated, service_role"
-            )
-            cursor.execute(
-                "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public "
-                "FROM PUBLIC, anon, authenticated, service_role"
-            )
+            cursor.execute("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC")
+            cursor.execute("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC")
+            for grantee in ("anon", "authenticated", "service_role"):
+                cursor.execute("SELECT 1 FROM pg_roles WHERE rolname = %s", (grantee,))
+                if cursor.fetchone():
+                    cursor.execute(
+                        sql.SQL("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {}").format(
+                            sql.Identifier(grantee)
+                        )
+                    )
+                    cursor.execute(
+                        sql.SQL("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {}").format(
+                            sql.Identifier(grantee)
+                        )
+                    )
             cursor.execute(
                 sql.SQL("GRANT USAGE, CREATE ON SCHEMA public TO {}").format(
                     sql.Identifier("lifecare_migrator")
