@@ -4,13 +4,13 @@ FastAPI service for LifeCare's internal operations and reconciled business intel
 
 ## Supabase deployment roles
 
-The existing Supabase project is `hoxdifmsybhlglvnqslr` in the `Life care medical` organization. The project currently has no application tables. Its pre-existing RLS auto-enable event trigger was hardened: the function now runs as SECURITY INVOKER and is not executable by anon/authenticated/service_role.
+The existing Supabase project is `hoxdifmsybhlglvnqslr` in the `Life care medical` organization. Its LifeCare schema is applied through Alembic revision `0011_foreign_key_indexes` (16 public application/system tables). There are no company/user or business records yet. The pre-existing RLS auto-enable event trigger was hardened: its function runs as SECURITY INVOKER and is not executable by anon/authenticated/service_role.
 
 A Supabase-specific role bootstrap migration creates:
 - `lifecare_migrator`: non-superuser, schema CREATE permission and owner of app objects it creates; used only for Alembic.
 - `lifecare_app`: non-superuser runtime role with table SELECT/INSERT/UPDATE/DELETE and sequence access, but no CREATE, TRUNCATE, BYPASSRLS, or ownership.
 
-The bootstrap creates both passwords randomly inside PostgreSQL and stores them, plus a versioned AES-256 phone keyring, in Supabase Vault. It revokes the Supabase Data API roles' privileges on app tables and sets safe default privileges for future objects created by `lifecare_migrator`.
+The role bootstrap generated two separate random 32-byte passwords and a versioned AES-256 phone keyring inside PostgreSQL, stored them in Supabase Vault, and restricted Supabase Data API privileges. `lifecare_app` has explicit DML only on approved application tables, no TRUNCATE, no schema CREATE and no BYPASSRLS. Alembic history is not accessible to the API role; future app tables must receive explicit grants in their migration.
 
 Use the Supabase shared **session pooler** connection string for Render because Render's free service is IPv4-only. Copy the pooler host from the Supabase Dashboard → Connect → Session pooler. Do not guess the pooler cluster hostname.
 
