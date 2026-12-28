@@ -92,36 +92,7 @@ def bootstrap_database_roles(
                     "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}"
                 ).format(sql.Identifier("lifecare_app"))
             )
-            cursor.execute(
-                sql.SQL(
-                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
-                    "REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role"
-                ).format(sql.Identifier("lifecare_migrator"))
-            )
-            cursor.execute(
-                sql.SQL(
-                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
-                    "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}"
-                ).format(sql.Identifier("lifecare_migrator"), sql.Identifier("lifecare_app"))
-            )
-            cursor.execute(
-                sql.SQL(
-                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
-                    "REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role"
-                ).format(sql.Identifier("lifecare_migrator"))
-            )
-            cursor.execute(
-                sql.SQL(
-                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
-                    "GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {}"
-                ).format(sql.Identifier("lifecare_migrator"), sql.Identifier("lifecare_app"))
-            )
-            cursor.execute(
-                sql.SQL(
-                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} "
-                    "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC"
-                ).format(sql.Identifier("lifecare_migrator"))
-            )
+
 
 
 def main() -> None:
