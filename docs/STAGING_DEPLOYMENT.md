@@ -10,7 +10,7 @@
 - Browser API traffic: Vercel same-origin rewrite in `vercel.json` proxies `/api/*` to the Render API.
 - Database identities: Supabase-managed `postgres` used only for initial setup, `lifecare_migrator` for Alembic, and `lifecare_app` for runtime.
 
-The existing Supabase project currently has no app tables or Alembic migrations. Its RLS auto-enable event trigger remains enabled but its function was changed to SECURITY INVOKER and execute privileges revoked from PUBLIC, anon, authenticated and service_role. Security advisor checks are clean after that correction.
+The Supabase staging schema is now applied through Alembic revision `0011_foreign_key_indexes` (16 public tables). It contains no company or user rows yet. All app tables are owned by `lifecare_migrator`. Tenant-owned tables have forced RLS and company policies; global identity/auth tables have RLS policies scoped to `lifecare_app`; Alembic history is scoped to `lifecare_migrator`. The RLS auto-enable event trigger remains enabled but its function is SECURITY INVOKER and cannot be executed by PUBLIC, anon, authenticated or service_role. Supabase reports no security findings, missing RLS policies, RLS init-plan warnings or unindexed foreign keys. Its remaining notices are unused-index notices because this new staging database has no application traffic.
 
 Render Free services sleep after 15 minutes idle and can take about a minute to wake. Supabase Free has compute, database size, egress and pause limits. This stack is only for a staging smoke test; it is not approved for real business data or always-on operations.
 
@@ -72,7 +72,7 @@ python -m alembic current
 cd ..
 ```
 
-Migrations create the application tables and company RLS policies. Do not run migrations as `postgres`, `service_role`, or `lifecare_app`.
+The initial schema and migrations through `0011_foreign_key_indexes` have already been applied to this staging project using `lifecare_migrator`. The command below is for a fresh/recreated database or to confirm no pending Alembic migrations; it should report the current version as `0011_foreign_key_indexes`. Do not run migrations as `postgres`, `service_role`, or `lifecare_app`.
 
 ## 4. Create the first Owner account
 
@@ -86,7 +86,7 @@ python scripts/bootstrap_owner.py
 
 Enter your owner email and display name when prompted. Set the password twice at the hidden prompts; use at least 12 characters. The company name and slug default to `Life Care Medical Agency` and `life-care-medical-agency`. No password is echoed or put in shell history.
 
-The bootstrap script refuses to run if any user or company already exists. Do not run it again after the first Owner is created. Keep the runtime `DATABASE_URL` out of shell history where possible, and unset it after the bootstrap operation.
+The bootstrap script refuses to run if any user or company already exists. It has not yet been run on this staging database; the `users` and `companies` tables are empty. Do not run it again after the first Owner is created. Keep the runtime `DATABASE_URL` out of shell history where possible, and unset it after the bootstrap operation.
 ## 5. Deploy the API on Render
 
 1. Open Render and choose **New → Blueprint**.
