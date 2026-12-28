@@ -110,11 +110,11 @@ def bootstrap_database_roles(
             )
             cursor.execute(
                 "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO lifecare_app"
+                "REVOKE ALL ON TABLES FROM lifecare_app"
             )
             cursor.execute(
                 "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
-                "GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO lifecare_app"
+                "REVOKE ALL ON SEQUENCES FROM lifecare_app"
             )
             cursor.execute(
                 "ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC"
