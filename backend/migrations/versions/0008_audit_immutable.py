@@ -17,7 +17,8 @@ def upgrade() -> None:
         CREATE OR REPLACE FUNCTION lifecare_reject_audit_mutation()
         RETURNS trigger
         LANGUAGE plpgsql
-        AS $$
+        SET search_path = pg_catalog
+        AS $
         BEGIN
             RAISE EXCEPTION 'audit_events are append-only; UPDATE and DELETE are prohibited';
         END;
@@ -31,6 +32,7 @@ def upgrade() -> None:
         FOR EACH ROW EXECUTE FUNCTION lifecare_reject_audit_mutation()
         '''
     )
+    op.execute('REVOKE ALL PRIVILEGES ON FUNCTION lifecare_reject_audit_mutation() FROM PUBLIC, anon, authenticated, service_role')
 
 
 def downgrade() -> None:
