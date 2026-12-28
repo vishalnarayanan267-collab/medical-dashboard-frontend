@@ -1,27 +1,35 @@
-# Life Care BI API — Phase 3 foundation
+# Life Care BI API
 
-This service is an initial secure-backend scaffold for the Life Care BI frontend. It deliberately does **not** create business tables or accept Tally uploads yet. The database schema and retention model need owner review before migrations are introduced.
+FastAPI service for the LifeCare internal office and reconciled business-intelligence system.
 
-## Included
+## Local deployment foundation
 
-- FastAPI service with health and database-readiness endpoints.
-- PostgreSQL 16 service in a private Docker Compose network; no public database port.
-- SQLAlchemy connection check with pre-ping.
-- Exact-origin CORS configuration; wildcard origins are rejected.
-- Argon2 password hashing and short-lived, issuer/audience-validated JWT helper functions.
-- Production API docs disabled by default.
-- Container runs as a non-root user.
-- Basic endpoint tests.
-
-## Local setup
+The API must **never** connect as the PostgreSQL bootstrap/migration owner. PostgreSQL row-level security is part of the tenant boundary; a superuser or a role with BYPASSRLS can bypass it.
 
 1. Copy the repository-root `.env.example` to `.env`.
-2. Generate two different URL-safe secrets with `openssl rand -hex 32`: one for `POSTGRES_PASSWORD`, one for `JWT_SECRET_KEY`.
-3. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin(s), not a wildcard.
-4. Run `docker compose -f docker-compose.backend.yml up --build`.
-5. Check `GET /api/v1/health` and `GET /api/v1/ready`.
+2. Replace every placeholder. Generate distinct database passwords with `openssl rand -hex 32`, a JWT secret with `openssl rand -hex 32`, and a customer phone key with `openssl rand -base64 32`.
+3. Keep `.env` out of Git and do not use real customer data in local or preview environments.
+4. Start PostgreSQL: `docker compose -f docker-compose.backend.yml up -d db`.
+5. Create the restricted API role: `docker compose -f docker-compose.backend.yml --profile setup run --rm role-init`.
+6. Apply reviewed migrations using the separate migration-owner credential: `docker compose -f docker-compose.backend.yml --profile setup run --rm migrate`.
+7. Start the API: `docker compose -f docker-compose.backend.yml up -d api`.
+8. Verify `GET /api/v1/health` and `GET /api/v1/ready` through the approved local reverse proxy.
 
-For local tests:
+The role bootstrap grants the API role only CONNECT, schema USAGE, table SELECT/INSERT/UPDATE/DELETE and sequence USAGE/SELECT/UPDATE. It does not grant superuser, database/schema creation, role creation, BYPASSRLS or TRUNCATE. Default privileges are configured for future objects created by the migration owner. Migrations run separately as the owner; the API uses only `lifecare_app`.
+
+The setup profile is deliberately explicit: Compose does not silently run schema migrations on every API restart. On an existing database volume, rerun role bootstrap after reviewing the role and grants; it is idempotent and resets the runtime role password to the configured value.
+
+## Security boundaries
+
+- Keep PostgreSQL on a private network; do not expose its port publicly.
+- Place the API behind HTTPS and configure exact CORS origins.
+- Set `APP_ENV=production`, `JWT_SECRET_KEY`, `CUSTOMER_PHONE_KEYS_JSON` and `CUSTOMER_PHONE_ACTIVE_KEY_VERSION` before production-mode startup.
+- The customer phone keyring is secret material. Store it in a secrets manager for real deployment; do not place it in Git, issue comments, logs or ChatGPT.
+- Use a non-owner, non-superuser API role without BYPASSRLS.
+- TallyPrime remains the accounting source of truth. No ledger write-back or payment execution is provided.
+- No automatic WhatsApp/SMS sending is enabled.
+
+## Tests
 
 ```bash
 cd backend
@@ -31,18 +39,4 @@ pip install -r requirements.txt
 pytest -q
 ```
 
-## Security boundaries
-
-- Never put Tally exports, backups, customer data, JWT secrets, database passwords or production environment files in Git.
-- Keep PostgreSQL private; expose the API only behind HTTPS through a reverse proxy or managed platform.
-- Use least-privilege accounts and owner-controlled access.
-- Do not enable public signup. User provisioning and roles must be owner-controlled.
-- Tokens must remain short-lived. Add refresh-token rotation and revocation before production.
-- Audit every read/export/write of customer and financial data in the eventual database layer.
-- Apply company and financial-year scoping to every business query.
-- Encrypt backups and define retention/deletion rules before storing live records.
-- TallyPrime remains the accounting source of truth. This API must not post vouchers or perform GST accounting.
-
-## Deliberately not included yet
-
-No SQLAlchemy business models, migrations, upload endpoints, user table, customer table, or financial ledger tables have been created. Those are schema decisions and require approval after reviewing the proposed data model and access roles. The current browser-local prototype should only be tested with synthetic or anonymised records.
+Backend CI applies migrations to disposable PostgreSQL 16, creates a separate restricted runtime role, and runs API integration tests against that role.
