@@ -735,7 +735,7 @@ def test_staff_offboarding_revokes_sessions_and_can_be_reactivated(client, accou
         reactivated = client.patch(
             f"/api/v1/auth/users/{user_id}/status",
             json={"is_active": True},
-            headers=csrf_header(client),
+            headers=csrf(client),
         )
         assert reactivated.status_code == 200
         assert reactivated.json()["is_active"] is True
@@ -745,7 +745,7 @@ def test_staff_offboarding_revokes_sessions_and_can_be_reactivated(client, accou
     self_deactivation = client.patch(
         f"/api/v1/auth/users/{owner_id}/status",
         json={"is_active": False},
-        headers=csrf_header(client),
+        headers=csrf(client),
     )
     assert self_deactivation.status_code == 409
 
