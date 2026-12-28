@@ -797,10 +797,10 @@ def test_supabase_global_auth_tables_and_forced_tenant_rls_are_configured(client
         tenant_policies = {name: (roles, qual or "", check or "") for name, roles, qual, check in policies}
         for table in global_tables - {"alembic_version"}:
             roles, qual, check = tenant_policies[table]
-            assert roles == "{lifecare_app}"
+            assert list(roles) == ["lifecare_app"]
             assert "current_user" in qual.lower()
             assert "current_user" in check.lower()
-        assert tenant_policies["alembic_version"][0] == "{lifecare_migrator}"
+        assert list(tenant_policies["alembic_version"][0]) == ["lifecare_migrator"]
         for table in tenant_tables:
             roles, qual, check = tenant_policies[table]
             assert roles == "{lifecare_app}"
