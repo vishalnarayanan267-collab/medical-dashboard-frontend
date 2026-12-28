@@ -790,20 +790,19 @@ def test_supabase_global_auth_tables_and_forced_tenant_rls_are_configured(client
         assert all(state[name] == (True, True) for name in tenant_tables)
 
         policies = db.execute(text("""
-            SELECT tablename, qual, with_check
+            SELECT tablename, roles, qual, with_check
             FROM pg_policies
             WHERE schemaname = 'public'
         """)).all()
-        tenant_policies = {name: (qual or "", check or "") for name, qual, check in policies}
+        tenant_policies = {name: (roles, qual or "", check or "") for name, roles, qual, check in policies}
         for table in global_tables - {"alembic_version"}:
-            assert any(name == table and "current_user" in (qual or "").lower()
-                       for name, qual, check in policies)
-        for table in tenant_tables - {"import_rows"}:
-            assert table in tenant_policies
-            qual, check = tenant_policies[table]
+            roles, qual, check = tenant_policies[table]
+            assert roles == "{lifecare_app}"
+            assert "current_user" in qual.lower()
+            assert "current_user" in check.lower()
+        assert tenant_policies["alembic_version"][0] == "{lifecare_migrator}"
+        for table in tenant_tables:
+            roles, qual, check = tenant_policies[table]
+            assert roles == "{lifecare_app}"
             assert "select current_setting" in qual.lower()
             assert "select current_setting" in check.lower()
-
-        import_rows_policy = tenant_policies["import_rows"]
-        assert "select current_setting" in import_rows_policy[0].lower()
-        assert "select current_setting" in import_rows_policy[1].lower()
