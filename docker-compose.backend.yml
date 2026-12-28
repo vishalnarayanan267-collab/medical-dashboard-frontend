@@ -4,16 +4,42 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: lifecare
-      POSTGRES_USER: lifecare
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in your shell or deployment secrets}
+      POSTGRES_USER: lifecare_owner
+      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD in deployment secrets}
     volumes:
       - lifecare_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lifecare -d lifecare"]
+      test: ["CMD-SHELL", "pg_isready -U lifecare_owner -d lifecare"]
       interval: 10s
       timeout: 5s
       retries: 5
-    # No public host port: keep the database on the private compose network.
+    # No public host port: PostgreSQL stays on the private Compose network.
+
+  role-init:
+    profiles: ["setup"]
+    build:
+      context: ./backend
+    command: ["python", "scripts/bootstrap_runtime_role.py"]
+    environment:
+      DATABASE_ADMIN_URL: postgresql://lifecare_owner:${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD}@db:5432/lifecare
+      LIFECARE_APP_DB_USER: lifecare_app
+      LIFECARE_APP_DB_PASSWORD: ${LIFECARE_APP_DB_PASSWORD:?Set LIFECARE_APP_DB_PASSWORD}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  migrate:
+    profiles: ["setup"]
+    build:
+      context: ./backend
+    command: ["alembic", "upgrade", "head"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://lifecare_owner:${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD}@db:5432/lifecare
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
 
   api:
     build:
@@ -21,9 +47,11 @@ services:
     restart: unless-stopped
     environment:
       APP_ENV: ${APP_ENV:-production}
-      DATABASE_URL: postgresql+psycopg://lifecare:${POSTGRES_PASSWORD}@db:5432/lifecare
-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in your deployment secrets}
+      DATABASE_URL: postgresql+psycopg://lifecare_app:${LIFECARE_APP_DB_PASSWORD:?Set LIFECARE_APP_DB_PASSWORD}@db:5432/lifecare
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in deployment secrets}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:?Set exact frontend origins}
+      CUSTOMER_PHONE_KEYS_JSON: ${CUSTOMER_PHONE_KEYS_JSON:?Set customer phone AES-256 keyring}
+      CUSTOMER_PHONE_ACTIVE_KEY_VERSION: ${CUSTOMER_PHONE_ACTIVE_KEY_VERSION:?Set active customer phone key version}
     depends_on:
       db:
         condition: service_healthy
