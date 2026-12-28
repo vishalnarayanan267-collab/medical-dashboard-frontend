@@ -14,7 +14,7 @@ depends_on = None
 def upgrade() -> None:
     op.execute(
         '''
-        CREATE OR REPLACE FUNCTION lifecare_reject_audit_mutation()
+        CREATE OR REPLACE FUNCTION public.lifecare_reject_audit_mutation()
         RETURNS trigger
         LANGUAGE plpgsql
         SET search_path = pg_catalog
@@ -29,12 +29,24 @@ def upgrade() -> None:
         '''
         CREATE TRIGGER audit_events_append_only
         BEFORE UPDATE OR DELETE ON audit_events
-        FOR EACH ROW EXECUTE FUNCTION lifecare_reject_audit_mutation()
+        FOR EACH ROW EXECUTE FUNCTION public.lifecare_reject_audit_mutation()
         '''
     )
-    op.execute('REVOKE ALL PRIVILEGES ON FUNCTION lifecare_reject_audit_mutation() FROM PUBLIC, anon, authenticated, service_role')
+    op.execute("REVOKE ALL PRIVILEGES ON FUNCTION public.lifecare_reject_audit_mutation() FROM PUBLIC")
+    op.execute("""
+        DO $
+        DECLARE role_name text;
+        BEGIN
+            FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+                IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+                    EXECUTE format('REVOKE ALL PRIVILEGES ON FUNCTION public.lifecare_reject_audit_mutation() FROM %I', role_name);
+                END IF;
+            END LOOP;
+        END
+        $;
+    """)
 
 
 def downgrade() -> None:
     op.execute('DROP TRIGGER IF EXISTS audit_events_append_only ON audit_events')
-    op.execute('DROP FUNCTION IF EXISTS lifecare_reject_audit_mutation()')
+    op.execute('DROP FUNCTION IF EXISTS public.lifecare_reject_audit_mutation()')
