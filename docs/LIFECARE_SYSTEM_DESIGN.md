@@ -40,6 +40,8 @@ Every authenticated request derives its company from the signed access token. Th
 
 Global identity tables (users, companies, memberships) and opaque refresh-session lookup are not covered by RLS; they remain guarded by server-side identity and membership validation. Production runtime credentials must be a non-owner, non-superuser role without BYPASSRLS. Never run the API as the migration owner.
 
+Database credentials are split into three roles: `lifecare_bootstrap` is used only for initial role/database setup; `lifecare_migrator` is a non-superuser database/schema owner used only for Alembic migrations; and `lifecare_app` is the API runtime role. The API role has no ownership, superuser, BYPASSRLS, schema-creation or TRUNCATE privileges; it receives only the table DML and sequence privileges required by the application. Default privileges are granted by the migration role for subsequently created tables and sequences. CI runs migrations as the migration role and application tests as the restricted API role; a separate disposable-database admin connection is used only to truncate test fixtures.
+
 ## Roles
 | Role | Permissions |
 |---|---|
