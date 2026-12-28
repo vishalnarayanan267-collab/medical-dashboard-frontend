@@ -9,7 +9,7 @@ import re
 import psycopg
 from psycopg import sql
 
-ROLE_PASSWORD = re.compile(r"[A-Fa-f0-9]{64,128}\\Z")
+ROLE_PASSWORD = re.compile(r"[A-Fa-f0-9]{64,128}\Z")
 
 
 def validate_role_password(role_name: str, password: str) -> None:
