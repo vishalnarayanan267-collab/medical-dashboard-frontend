@@ -16,7 +16,7 @@ services:
       - key: JWT_SECRET_KEY
         generateValue: true
       - key: CORS_ALLOWED_ORIGINS
-        value: https://medical-dashboard.vercel.app
+        sync: false
       - key: CUSTOMER_PHONE_KEYS_JSON
         sync: false
       - key: CUSTOMER_PHONE_ACTIVE_KEY_VERSION
