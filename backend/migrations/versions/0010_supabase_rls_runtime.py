@@ -40,11 +40,31 @@ NEW_COMPANY_POLICY = (
 
 
 def upgrade() -> None:
-    # These tables are global identity, authentication or migration metadata.
-    # They are accessed only through authenticated backend code with explicit
-    # user/company/session filters. RLS without policies blocks login/refresh.
+    # Global identity/authentication tables require pre-tenant lookup during
+    # login and refresh. Keep RLS enabled but grant a role-scoped backend policy.
     for table in GLOBAL_TABLES:
-        op.execute(f'ALTER TABLE "{table}" DISABLE ROW LEVEL SECURITY')
+        op.execute(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY')
+
+    for table in GLOBAL_TABLES[:-1]:
+        op.execute(
+            f'''
+            CREATE POLICY lifecare_backend_access ON "{table}"
+            FOR ALL TO lifecare_app
+            USING (current_user = 'lifecare_app')
+            WITH CHECK (current_user = 'lifecare_app')
+            '''
+        )
+
+    # Alembic metadata is writable only by the migration role; the API has no
+    # table privileges on it and no policy permitting its access.
+    op.execute(
+        '''
+        CREATE POLICY lifecare_migrator_metadata ON "alembic_version"
+        FOR ALL TO lifecare_migrator
+        USING (current_user = 'lifecare_migrator')
+        WITH CHECK (current_user = 'lifecare_migrator')
+        '''
+    )
 
     # Wrap the stable per-transaction setting in a scalar SELECT so PostgreSQL
     # can evaluate it as an InitPlan rather than once per row.
