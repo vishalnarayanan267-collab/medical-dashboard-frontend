@@ -72,6 +72,7 @@ def upgrade() -> None:
         op.execute(
             f'''
             ALTER POLICY tenant_company_scope ON "{table}"
+            TO lifecare_app
             USING ({NEW_COMPANY_POLICY})
             WITH CHECK ({NEW_COMPANY_POLICY})
             '''
@@ -88,6 +89,7 @@ def upgrade() -> None:
     op.execute(
         f'''
         ALTER POLICY tenant_import_rows_scope ON "import_rows"
+        TO lifecare_app
         USING ({new_import_rows_policy})
         WITH CHECK ({new_import_rows_policy})
         '''
@@ -105,6 +107,7 @@ def downgrade() -> None:
         op.execute(
             f'''
             ALTER POLICY tenant_company_scope ON "{table}"
+            TO PUBLIC
             USING ({OLD_COMPANY_POLICY})
             WITH CHECK ({OLD_COMPANY_POLICY})
             '''
@@ -121,6 +124,7 @@ def downgrade() -> None:
     op.execute(
         f'''
         ALTER POLICY tenant_import_rows_scope ON "import_rows"
+        TO PUBLIC
         USING ({old_import_rows_policy})
         WITH CHECK ({old_import_rows_policy})
         '''
