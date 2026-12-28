@@ -1,11 +1,15 @@
-"""Create separate least-privilege migration and API roles in PostgreSQL."""
+"""Create least-privilege LifeCare roles on PostgreSQL, including Supabase.
+
+Uses the database owner/admin URL only for one-time role setup. Alembic runs
+as lifecare_migrator; the API connects only as lifecare_app.
+"""
 import os
 import re
 
 import psycopg
 from psycopg import sql
 
-ROLE_PASSWORD = re.compile(r"[A-Fa-f0-9]{64,128}\Z")
+ROLE_PASSWORD = re.compile(r"[A-Fa-f0-9]{64,128}\\Z")
 
 
 def validate_role_password(role_name: str, password: str) -> None:
@@ -55,28 +59,44 @@ def bootstrap_database_roles(
             _ensure_role(cursor, "lifecare_app", app_password)
 
             cursor.execute(
-                sql.SQL("ALTER DATABASE {} OWNER TO {}").format(
-                    sql.Identifier(database_name), sql.Identifier("lifecare_migrator")
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}, {}").format(
+                    sql.Identifier(database_name),
+                    sql.Identifier("lifecare_migrator"),
+                    sql.Identifier("lifecare_app"),
                 )
             )
+            cursor.execute("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
             cursor.execute(
-                sql.SQL("ALTER SCHEMA public OWNER TO {}").format(sql.Identifier("lifecare_migrator"))
+                "REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public "
+                "FROM PUBLIC, anon, authenticated, service_role"
             )
             cursor.execute(
-                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
-                    sql.Identifier(database_name), sql.Identifier("lifecare_app")
+                "REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public "
+                "FROM PUBLIC, anon, authenticated, service_role"
+            )
+            cursor.execute(
+                sql.SQL("GRANT USAGE, CREATE ON SCHEMA public TO {}").format(
+                    sql.Identifier("lifecare_migrator")
                 )
             )
             cursor.execute(
                 sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier("lifecare_app"))
             )
             cursor.execute(
-                sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}")
-                .format(sql.Identifier("lifecare_app"))
+                sql.SQL(
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}"
+                ).format(sql.Identifier("lifecare_app"))
             )
             cursor.execute(
-                sql.SQL("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}")
-                .format(sql.Identifier("lifecare_app"))
+                sql.SQL(
+                    "GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}"
+                ).format(sql.Identifier("lifecare_app"))
+            )
+            cursor.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "REVOKE ALL ON TABLES FROM PUBLIC, anon, authenticated, service_role"
+                ).format(sql.Identifier("lifecare_migrator"))
             )
             cursor.execute(
                 sql.SQL(
@@ -87,8 +107,20 @@ def bootstrap_database_roles(
             cursor.execute(
                 sql.SQL(
                     "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "REVOKE ALL ON SEQUENCES FROM PUBLIC, anon, authenticated, service_role"
+                ).format(sql.Identifier("lifecare_migrator"))
+            )
+            cursor.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
                     "GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {}"
                 ).format(sql.Identifier("lifecare_migrator"), sql.Identifier("lifecare_app"))
+            )
+            cursor.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} "
+                    "REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC"
+                ).format(sql.Identifier("lifecare_migrator"))
             )
 
 
