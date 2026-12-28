@@ -59,3 +59,29 @@ def test_reporting_facts_are_company_and_financial_year_scoped():
     assert "normalized_data" in ReportingFact.__table__.columns
     assert "source_import_id" in ReportingFact.__table__.columns
     assert "key_hash" in AuthRateLimit.__table__.columns
+
+
+def test_foreign_key_columns_have_covering_indexes():
+    expected = {
+        "ix_expenses_company_staff_fk",
+        "ix_expenses_submitted_by_user",
+        "ix_expenses_approved_by_user",
+        "ix_imports_company_finyear_fk",
+        "ix_imports_uploaded_by_user",
+        "ix_imports_accepted_by_user",
+        "ix_imports_reconciled_by_user",
+        "ix_reminders_company_customer_fk",
+        "ix_reminders_created_by_user",
+        "ix_reminders_approved_by_user",
+        "ix_reporting_facts_source_import_fk",
+        "ix_tasks_company_assignee_fk",
+        "ix_tasks_created_by_user",
+        "ix_user_sessions_user_company_fk",
+        "ix_user_sessions_company_membership_fk",
+    }
+    actual = {
+        index.name
+        for table in Base.metadata.tables.values()
+        for index in table.indexes
+    }
+    assert expected.issubset(actual)
