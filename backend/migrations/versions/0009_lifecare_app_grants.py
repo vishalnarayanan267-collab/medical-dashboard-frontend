@@ -14,7 +14,7 @@ depends_on = None
 def upgrade() -> None:
     op.execute("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM PUBLIC")
     op.execute("""
-        DO $
+        DO $$
         DECLARE role_name text;
         BEGIN
             FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -23,11 +23,11 @@ def upgrade() -> None:
                 END IF;
             END LOOP;
         END
-        $;
+        $$;
     """)
     op.execute("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM PUBLIC")
     op.execute("""
-        DO $
+        DO $$
         DECLARE role_name text;
         BEGIN
             FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -36,7 +36,7 @@ def upgrade() -> None:
                 END IF;
             END LOOP;
         END
-        $;
+        $$;
     """)
     op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE companies, users, memberships, staff_profiles, financial_years, customers, imports, import_rows, audit_events, tasks, reminder_drafts, user_sessions, expenses, auth_rate_limits, reporting_facts TO lifecare_app")
     op.execute("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO lifecare_app")
