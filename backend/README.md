@@ -4,7 +4,7 @@ FastAPI service for LifeCare's internal operations and reconciled business intel
 
 ## Supabase deployment roles
 
-The existing Supabase project is `hoxdifmsybhlglvnqslr` in the `Life care medical` organization. Its LifeCare schema is applied through Alembic revision `0011_foreign_key_indexes` (16 public application/system tables). There are no company/user or business records yet. The pre-existing RLS auto-enable event trigger was hardened: its function runs as SECURITY INVOKER and is not executable by anon/authenticated/service_role.
+The existing Supabase project is `hoxdifmsybhlglvnqslr` in the `Life care medical` organization. Its LifeCare schema is applied through Alembic revision `0012_scope_tenant_policies` (16 public application/system tables). There are no company/user or business records yet. The pre-existing RLS auto-enable event trigger was hardened: its function runs as SECURITY INVOKER and is not executable by anon/authenticated/service_role.
 
 A Supabase-specific role bootstrap migration creates:
 - `lifecare_migrator`: non-superuser, schema CREATE permission and owner of app objects it creates; used only for Alembic.
