@@ -66,3 +66,5 @@ jobs:
           TEST_DATABASE_URL: postgresql+psycopg://lifecare_app:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb@localhost:5432/lifecare
           TEST_DATABASE_ADMIN_URL: postgresql+psycopg://lifecare:ci-only@localhost:5432/lifecare
         run: python -m pytest -q
+      - name: Build API Docker image
+        run: docker build -t lifecare-api:ci .
