@@ -79,14 +79,18 @@ jobs:
                              has_schema_privilege(current_user, 'public', 'CREATE'),
                              has_table_privilege(current_user, 'public.alembic_version', 'INSERT'),
                              has_table_privilege(current_user, 'public.companies', 'SELECT'),
-                             has_table_privilege(current_user, 'public.companies', 'INSERT')
+                             has_table_privilege(current_user, 'public.companies', 'INSERT'),
+                             pg_has_role(current_user, 'lifecare_migrator', 'member'),
+                             (SELECT pg_get_userbyid(relowner) FROM pg_class WHERE oid = 'public.companies'::regclass)
                   """)
-                  role, bypass, can_create, can_edit_migrations, can_read_companies, can_create_companies = cursor.fetchone()
+                  role, bypass, can_create, can_edit_migrations, can_read_companies, can_create_companies, can_assume_migrator, table_owner = cursor.fetchone()
                   assert role == "lifecare_app", role
                   assert bypass is False, "API role must not bypass RLS or be a superuser."
                   assert can_create is False, "API role must not create schema objects."
                   assert can_edit_migrations is False, "API role must not modify Alembic history."
                   assert can_read_companies and can_create_companies, "API role is missing required app DML grants."
+                  assert can_assume_migrator is False, "API role must not be able to assume the migration role."
+                  assert table_owner == "lifecare_migrator", f"Application tables must be owned by migrator, not API: {table_owner}"
           print("Least-privilege API database role checks passed.")
           PY
       - name: Run unit and PostgreSQL API integration tests as restricted runtime role
