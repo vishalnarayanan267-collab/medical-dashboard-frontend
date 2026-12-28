@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://lifecare-bi-api-vishal.onrender.com/api/:path*"
+    }
+  ]
+}
