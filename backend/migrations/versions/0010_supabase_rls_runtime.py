@@ -95,6 +95,9 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    for table in GLOBAL_TABLES[:-1]:
+        op.execute(f'DROP POLICY IF EXISTS lifecare_backend_access ON "{table}"')
+    op.execute('DROP POLICY IF EXISTS lifecare_migrator_metadata ON "alembic_version"')
     for table in GLOBAL_TABLES:
         op.execute(f'ALTER TABLE "{table}" ENABLE ROW LEVEL SECURITY')
 
