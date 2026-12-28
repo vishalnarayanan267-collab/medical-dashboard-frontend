@@ -764,3 +764,43 @@ def test_global_csrf_middleware_protects_all_cookie_mutations(client, account):
         headers={"X-CSRF-Token": token},
     )
     assert allowed.status_code == 201, allowed.text
+
+
+def test_supabase_global_auth_tables_and_forced_tenant_rls_are_configured(client):
+    global_tables = {
+        "companies", "users", "memberships", "user_sessions",
+        "auth_rate_limits", "alembic_version",
+    }
+    tenant_tables = {
+        "staff_profiles", "customers", "financial_years", "imports",
+        "import_rows", "audit_events", "tasks", "reminder_drafts",
+        "expenses", "reporting_facts",
+    }
+    with TestingSession() as db:
+        rows = db.execute(text("""
+            SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r'
+        """)).all()
+        state = {name: (enabled, forced) for name, enabled, forced in rows}
+        assert global_tables.issubset(state)
+        assert tenant_tables.issubset(state)
+        assert all(state[name][0] is False for name in global_tables)
+        assert all(state[name] == (True, True) for name in tenant_tables)
+
+        policies = db.execute(text("""
+            SELECT tablename, qual, with_check
+            FROM pg_policies
+            WHERE schemaname = 'public'
+        """)).all()
+        tenant_policies = {name: (qual or "", check or "") for name, qual, check in policies}
+        for table in tenant_tables - {"import_rows"}:
+            assert table in tenant_policies
+            qual, check = tenant_policies[table]
+            assert "select current_setting" in qual.lower()
+            assert "select current_setting" in check.lower()
+
+        import_rows_policy = tenant_policies["import_rows"]
+        assert "select current_setting" in import_rows_policy[0].lower()
+        assert "select current_setting" in import_rows_policy[1].lower()
