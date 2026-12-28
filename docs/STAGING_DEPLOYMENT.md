@@ -21,15 +21,14 @@ Render free web services sleep after 15 minutes without traffic and can take abo
 
 ## 2. Generate three independent database passwords and app keys
 
-Generate three different 32-byte database passwords as hex:
+Generate two different 32-byte database role passwords as hex:
 
 ```bash
 openssl rand -hex 32
 openssl rand -hex 32
-openssl rand -hex 32
 ```
 
-Use one for the Neon bootstrap owner only if you create/set that credential, one for `LIFECARE_MIGRATION_DB_PASSWORD`, and one for `LIFECARE_APP_DB_PASSWORD`. Never reuse them.
+Use one for `LIFECARE_MIGRATION_DB_PASSWORD` and the other for `LIFECARE_APP_DB_PASSWORD`. Use the Neon-provided owner connection string only for one-time role setup. Never reuse either role password.
 
 Generate the JWT secret:
 
