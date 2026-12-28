@@ -10,6 +10,7 @@ import uuid
 import pytest
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+TEST_DATABASE_ADMIN_URL = os.getenv("TEST_DATABASE_ADMIN_URL", TEST_DATABASE_URL)
 if not TEST_DATABASE_URL:
     pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL API integration tests.", allow_module_level=True)
 
@@ -23,6 +24,7 @@ from app.models import AuthRateLimit, Company, Membership, StaffProfile, User
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+admin_engine = create_engine(TEST_DATABASE_ADMIN_URL, pool_pre_ping=True)
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 TABLES = (
@@ -60,7 +62,7 @@ def clean_database():
     # A disposable CI database is used; TRUNCATE CASCADE prevents state leaking
     # between API tests while retaining the schema installed by Alembic.
     table_sql = ", ".join(f'"{name}"' for name in TABLES)
-    with engine.begin() as connection:
+    with admin_engine.begin() as connection:
         connection.execute(text(f"TRUNCATE TABLE {table_sql} RESTART IDENTITY CASCADE"))
     yield
 
