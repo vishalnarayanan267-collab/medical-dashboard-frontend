@@ -803,6 +803,6 @@ def test_supabase_global_auth_tables_and_forced_tenant_rls_are_configured(client
         assert list(tenant_policies["alembic_version"][0]) == ["lifecare_migrator"]
         for table in tenant_tables:
             roles, qual, check = tenant_policies[table]
-            assert roles == "{lifecare_app}"
+            assert list(roles) == ["lifecare_app"]
             assert "select current_setting" in qual.lower()
             assert "select current_setting" in check.lower()
