@@ -786,7 +786,7 @@ def test_supabase_global_auth_tables_and_forced_tenant_rls_are_configured(client
         state = {name: (enabled, forced) for name, enabled, forced in rows}
         assert global_tables.issubset(state)
         assert tenant_tables.issubset(state)
-        assert all(state[name][0] is False for name in global_tables)
+        assert all(state[name] == (True, False) for name in global_tables)
         assert all(state[name] == (True, True) for name in tenant_tables)
 
         policies = db.execute(text("""
@@ -795,6 +795,9 @@ def test_supabase_global_auth_tables_and_forced_tenant_rls_are_configured(client
             WHERE schemaname = 'public'
         """)).all()
         tenant_policies = {name: (qual or "", check or "") for name, qual, check in policies}
+        for table in global_tables - {"alembic_version"}:
+            assert any(name == table and "current_user" in (qual or "").lower()
+                       for name, qual, check in policies)
         for table in tenant_tables - {"import_rows"}:
             assert table in tenant_policies
             qual, check = tenant_policies[table]
