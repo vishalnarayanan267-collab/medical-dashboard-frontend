@@ -1,6 +1,6 @@
 # LifeCare Medical Agency — System Design and Security Blueprint
 
-**Status:** Working architecture baseline | **Updated:** 27 December 2026
+**Status:** Implemented engineering baseline; production deployment not yet approved | **Updated:** 28 December 2026
 
 ## Product boundary
 LifeCare is a single-company internal operating system for office workflows and read-only business intelligence. TallyPrime remains the accounting source of truth. The app must not silently post ledger entries, move money, or send customer messages.
@@ -11,23 +11,28 @@ LifeCare is a single-company internal operating system for office workflows and 
 flowchart TB
   Staff[Owner and staff] --> Web[React dashboard]
   Web -->|HTTPS, cookies, CSRF| API[FastAPI API]
-  API --> Auth[Authentication and authorization]
+  API --> Auth[Authentication, authorization and CSRF]
   API --> Ops[Tasks and expense claims]
+  API --> Customers[Encrypted customer master]
   API --> Imports[CSV validation and staging]
-  Auth --> DB[(PostgreSQL)]
+  Auth --> DB[(PostgreSQL + RLS)]
   Ops --> DB
+  Customers --> DB
   Imports --> DB
+  API --> Audit[Append-only audit events]
+  Audit --> DB
   Tally[TallyPrime] -. manual CSV export .-> Imports
   Imports --> Review[Owner acceptance]
-  Review --> Staging[Accepted normalized staging rows]
-  Staging -. future reconciled facts .-> BI[Reporting layer]
-  BI -. read-only .-> AI[Future AI assistant]
+  Review --> Reconcile[Tally row-count and total match]
+  Reconcile --> Facts[Canonical reporting facts]
+  Facts --> BI[Read-only reports]
+  BI -. future, gated .-> AI[Future AI assistant]
 ```
 
 - Frontend: React + Vite; same-origin API path.
 - Backend: FastAPI, SQLAlchemy 2, Pydantic and Alembic.
 - Database: PostgreSQL 16 in CI; production provider not selected.
-- Authentication: Argon2, short-lived access JWT, opaque rotating refresh tokens, HttpOnly cookies, CSRF validation and database-backed login throttling.
+- Authentication: Argon2, short-lived access JWT, opaque rotating refresh tokens, HttpOnly cookies, global CSRF validation, HMAC-keyed PostgreSQL login throttling, session revocation and staff offboarding.
 - Field Work remains a separate product and login boundary until an explicit integration is designed.
 
 ## Tenant isolation
@@ -59,9 +64,9 @@ Backend authorization is authoritative; hiding a button in React is not a securi
 Supported staging types: sales invoices, receipts, purchase invoices and inventory snapshots.
 
 ## Security baseline
-Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; CSRF on cookie-authenticated mutations; role and company checks; PostgreSQL RLS; hashed login throttles; audit events; explicit CSV mapping and fail-closed validation; AES-256-GCM customer phone encryption and company-scoped customer APIs.
+Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; global CSRF on cookie-authenticated mutations; HMAC-keyed database-backed login throttling; role and company checks; PostgreSQL RLS; append-only audit events; staff account deactivation with session revocation; explicit CSV mapping and fail-closed validation; owner-controlled Tally reconciliation; AES-256-GCM customer phone encryption and company-scoped customer APIs.
 
-Required before real business data: production secrets manager and key rotation; AES-256-GCM customer-phone encryption is implemented; production secrets-manager integration, key rotation/re-encryption and recovery procedures; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
+Required before real business data: production secrets manager and key rotation/re-encryption; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
 
 ## Production gates
 - Engineering preview: synthetic data only; CI migrations and API/frontend tests pass.
@@ -69,9 +74,10 @@ Required before real business data: production secrets manager and key rotation;
 - Production: choose hosting/region/cost owner; configure secrets, TLS, monitoring, backups, restore and recovery; review migrations; bootstrap owner securely; train staff and obtain operational sign-off.
 
 ## Current limitations
-- Accepted import batches are staged normalized data, not canonical financial facts.
-- Financial charts still contain illustrative figures until reconciled facts exist.
+- Only owner-reconciled import batches are promoted to canonical financial facts. Accepted-but-unreconciled or mismatched batches remain excluded from financial reports.
+- Forecasting is deliberately disabled until sufficient reconciled monthly history exists and a forecast model has been back-tested. The AI assistant is a non-connected placeholder and has no customer or transaction data access.
 - No live Tally API/write-back, payment execution, automatic WhatsApp/SMS sending or production cloud deployment exists.
+- Login throttling is database-backed and shared across application instances; deployment behind a proxy must preserve a trusted client-IP boundary rather than blindly trusting user-supplied forwarding headers.
 - Do not upload real LifeCare customer, employee, phone or financial data to preview/CI environments.
 
 ## Customer phone key operations
