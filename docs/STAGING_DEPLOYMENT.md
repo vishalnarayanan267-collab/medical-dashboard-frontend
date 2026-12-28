@@ -5,48 +5,57 @@
 ## Staging topology
 
 - Frontend: existing Vercel project.
-- API: Render free Docker web service in Singapore, declared in `render.yaml`.
-- Database: Neon Free PostgreSQL, separate staging project/branch.
-- Browser API traffic: Vercel same-origin rewrite in `vercel.json` proxies `/api/*` to the Render API. This keeps browser cookies on the frontend origin and avoids cross-site cookie requirements.
-- Database identities: Neon bootstrap owner (one-time setup only), `lifecare_migrator` (Alembic only), and `lifecare_app` (runtime only).
+- API: Render Free Docker web service in Singapore, declared in `render.yaml`; auto-deploy waits for CI checks.
+- Database: the existing active Supabase project `hoxdifmsybhlglvnqslr`, organization `Life care medical`, region Tokyo (ap-northeast-1), Free plan.
+- Browser API traffic: Vercel same-origin rewrite in `vercel.json` proxies `/api/*` to the Render API.
+- Database identities: Supabase-managed `postgres` used only for initial setup, `lifecare_migrator` for Alembic, and `lifecare_app` for runtime.
 
-Render free web services sleep after 15 minutes without traffic and can take about a minute to wake. Neon Free includes 1 GB storage, 100 CU-hours/project/month and 5 GB public network transfer/project/month; compute scales to zero. This is for a login and workflow smoke test, not an always-on business system or production data.
+The existing Supabase project currently has no app tables or Alembic migrations. Its RLS auto-enable event trigger remains enabled but its function was changed to SECURITY INVOKER and execute privileges revoked from PUBLIC, anon, authenticated and service_role. Security advisor checks are clean after that correction.
 
-## 1. Create the staging database
+Render Free services sleep after 15 minutes idle and can take about a minute to wake. Supabase Free has compute, database size, egress and pause limits. This stack is only for a staging smoke test; it is not approved for real business data or always-on operations.
 
-1. Create a Neon account and a new project named `lifecare-staging`.
-2. Choose a nearby region if available; use a dedicated staging branch.
-3. Copy the owner connection string. Keep it private. Add `sslmode=require` if it is not already present.
-4. Do not import Tally data or customer records.
+## 1. Database roles and secrets are provisioned
 
-## 2. Generate three independent database passwords and app keys
+The role-setup migration creates two dedicated non-superuser roles and stores their credentials in Supabase Vault:
+- `lifecare-migrator-db-password`
+- `lifecare-app-db-password`
+- `lifecare-customer-phone-keyring`
 
-Generate two different 32-byte database role passwords as hex:
+The two role passwords are different random 32-byte hex values. The phone keyring is a versioned JSON object with a 32-byte AES-256 key. These secrets are not printed in GitHub commits or chat.
 
-```bash
-openssl rand -hex 32
-openssl rand -hex 32
+In Supabase Dashboard → SQL Editor, retrieve the values privately:
+
+```sql
+select name, decrypted_secret
+from vault.decrypted_secrets
+where name in (
+  'lifecare-migrator-db-password',
+  'lifecare-app-db-password',
+  'lifecare-customer-phone-keyring'
+)
+order by name;
 ```
 
-Use one for `LIFECARE_MIGRATION_DB_PASSWORD` and the other for `LIFECARE_APP_DB_PASSWORD`. Use the Neon-provided owner connection string only for one-time role setup. Never reuse either role password.
+Do not paste query results into chat or commit them. Copy them directly into a password manager / Render secret settings. Keep the Vault entries as the protected source of truth.
 
-Generate the JWT secret:
+## 2. Copy the Supabase session-pooler host
 
-```bash
-openssl rand -hex 32
+1. Open project `hoxdifmsybhlglvnqslr`.
+2. Click **Connect** → **Session pooler**.
+3. Copy the pooler hostname exactly as shown. Do not derive it from the region.
+4. Use port `5432`, database `postgres`, and SSL mode `require`.
+
+Render's Free service is IPv4-only. Supabase documentation recommends the shared session pooler for persistent backends on IPv4-only networks; direct connections are IPv6 unless the project has a paid IPv4 add-on. Session mode supports prepared statements and the database session features needed by common PostgreSQL drivers.
+
+## 3. Apply application migrations as lifecare_migrator
+
+Construct this SQLAlchemy URL using the password from Vault and the pooler host:
+
+```text
+postgresql+psycopg://lifecare_migrator.hoxdifmsybhlglvnqslr:<MIGRATOR_PASSWORD>@<POOLER_HOST>:5432/postgres?sslmode=require
 ```
 
-Generate a 32-byte AES-256 customer-phone key and base64-encode it:
-
-```bash
-openssl rand -base64 32
-```
-
-Keep all generated values in a password manager or deployment secret store. Do not paste them into ChatGPT, GitHub issues, source files or commit history.
-
-## 3. Create restricted database roles and migrate
-
-From a trusted local machine with Python 3.12:
+On a trusted local machine with Python 3.12:
 
 ```bash
 python -m venv .venv
@@ -54,33 +63,23 @@ python -m venv .venv
 python -m pip install -r backend/requirements.txt
 ```
 
-Set the Neon owner URL and the two different role passwords only in your local shell environment. Then run the role bootstrap:
+Set `DATABASE_URL` to the migration URL, then:
 
 ```bash
-export DATABASE_ADMIN_URL='postgresql://<neon-owner>:<password>@<neon-host>/<database>?sslmode=require'
-export LIFECARE_MIGRATION_DB_PASSWORD='<64-hex-migration-password>'
-export LIFECARE_APP_DB_PASSWORD='<64-hex-runtime-password>'
-python backend/scripts/bootstrap_runtime_role.py
-```
-
-Construct the two SQLAlchemy connection URLs using the same Neon host/database and `sslmode=require`:
-
-- Migration: `postgresql+psycopg://lifecare_migrator:<migration-password>@<neon-host>/<database>?sslmode=require`
-- Runtime: `postgresql+psycopg://lifecare_app:<runtime-password>@<neon-host>/<database>?sslmode=require`
-
-Apply migrations using only the migration URL:
-
-```bash
-export DATABASE_URL='postgresql+psycopg://lifecare_migrator:<migration-password>@<neon-host>/<database>?sslmode=require'
 cd backend
 python -m alembic upgrade head
+python -m alembic current
 cd ..
 ```
 
-Create the first owner account using the runtime URL and one-time environment values:
+Migrations create the application tables and company RLS policies. Do not run migrations as `postgres`, `service_role`, or `lifecare_app`.
+
+## 4. Create the first Owner account
+
+Use the runtime database URL in a trusted local terminal and set these one-time environment variables:
 
 ```bash
-export DATABASE_URL='postgresql+psycopg://lifecare_app:<runtime-password>@<neon-host>/<database>?sslmode=require'
+export DATABASE_URL='postgresql+psycopg://lifecare_app.hoxdifmsybhlglvnqslr:<APP_PASSWORD>@<POOLER_HOST>:5432/postgres?sslmode=require'
 export LIFECARE_BOOTSTRAP_EMAIL='<owner email>'
 export LIFECARE_BOOTSTRAP_PASSWORD='<unique password of at least 12 characters>'
 export LIFECARE_BOOTSTRAP_DISPLAY_NAME='<owner display name>'
@@ -89,34 +88,44 @@ export LIFECARE_BOOTSTRAP_COMPANY_SLUG='life-care-medical-agency'
 python backend/scripts/bootstrap_owner.py
 ```
 
-The bootstrap script refuses to run if a user or company already exists. Remove the bootstrap environment variables from the shell immediately after it succeeds. Do not commit them.
+The bootstrap script refuses to run if any user or company already exists. Remove the bootstrap environment variables from the shell immediately after success. Use synthetic data for initial smoke tests.
 
-## 4. Deploy the API on Render
+## 5. Deploy the API on Render
 
 1. Open Render and choose **New → Blueprint**.
 2. Connect this GitHub repository and select branch `feature/lifecare-user-offboarding`.
 3. Render should detect `render.yaml` and create `lifecare-bi-api-vishal`.
-4. Set the prompted secrets:
-   - `DATABASE_URL`: the restricted `lifecare_app` connection URL only.
-   - `CUSTOMER_PHONE_KEYS_JSON`: JSON object, e.g. `{"v1":"<base64-32-byte-key>"}`.
-   - `CORS_ALLOWED_ORIGINS`: the exact HTTPS Vercel origin currently used for the frontend (no path or trailing slash).
-5. `JWT_SECRET_KEY` is generated by Render's blueprint.
-6. Wait for the service health check `/api/v1/health` to pass.
-7. Confirm `https://lifecare-bi-api-vishal.onrender.com/api/v1/ready` returns database readiness before connecting the UI.
+4. Set these prompted environment variables:
+   - `DATABASE_URL`: the restricted `lifecare_app` SQLAlchemy URL only.
+   - `CUSTOMER_PHONE_KEYS_JSON`: the exact JSON value from Vault.
+   - `CORS_ALLOWED_ORIGINS`: the exact HTTPS Vercel origin used for the frontend (no path or trailing slash).
+5. `JWT_SECRET_KEY` is generated by Render's Blueprint.
+6. Let Render deploy after the branch CI checks pass.
+7. Confirm `/api/v1/health` and `/api/v1/ready` return success.
 
-Do not put the Neon owner URL, migration URL, bootstrap password or migration password in the Render web service environment. Only the runtime database URL belongs there.
+Do not add the Supabase `postgres` password, migration-role URL, Vault credentials or API keys to the Render service. Only the restricted runtime database URL and phone keyring belong there.
 
-## 5. Verify Vercel proxy and login
+## 6. Connect and verify Vercel
 
-1. Confirm the Vercel project is linked to this repository and deploys the same branch/PR preview.
-2. The committed `vercel.json` proxies `/api/*` to the Render service.
-3. After Vercel deploys, open the frontend and submit the owner email/password created in step 3.
-4. Confirm login, page refresh/session restore, logout and failed-password behavior.
-5. Create one synthetic staff account and verify its role restrictions.
-6. Do not create real employee accounts until a production hosting and backup plan is approved.
+1. Confirm the existing Vercel project is linked to this repository.
+2. Deploy the same branch / preview with the committed `vercel.json` rewrite.
+3. Open the frontend preview and submit the Owner email/password created in step 4.
+4. Verify login, refresh, page reload, logout, failed-password handling and CSRF on state-changing requests.
+5. Create synthetic Admin and Staff accounts; verify each role's permissions and staff offboarding.
+6. Do not create real employee accounts until production hosting, restore and support procedures are approved.
+
+## 7. Acceptance checks
+
+- [ ] Owner can sign in and manage staff accounts.
+- [ ] Admin can manage staff but cannot change owner permissions.
+- [ ] Staff can access assigned office workflows but cannot see financial reports or import controls.
+- [ ] Customer phone values are stored encrypted and decrypted only by authenticated API access.
+- [ ] A Tally CSV is validated, staged, owner-accepted and reconciled against a matching row count and control total before reporting.
+- [ ] Cross-company RLS isolation and append-only audit triggers pass integration tests.
+- [ ] Health and database readiness endpoints are healthy.
 
 ## Rollback and cleanup
 
-- Staging is disposable. If the deployment is misconfigured, stop the Render service and delete the staging Neon project after exporting any synthetic test evidence you need.
-- Do not run `bootstrap_owner.py` again on a database that already contains an owner.
-- No production database, company records, real staff accounts or customer data are modified by this runbook.
+- Staging is disposable. Stop the Render service and delete the staging Supabase project only after preserving any synthetic test evidence you need.
+- Do not run `bootstrap_owner.py` again on a database that already contains a user or company.
+- No real business records or customer data should be uploaded.
