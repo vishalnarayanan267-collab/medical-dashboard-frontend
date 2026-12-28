@@ -76,20 +76,17 @@ Migrations create the application tables and company RLS policies. Do not run mi
 
 ## 4. Create the first Owner account
 
-Use the runtime database URL in a trusted local terminal and set these one-time environment variables:
+Use the runtime database URL in a trusted local terminal. Run the bootstrap script interactively so the password is hidden and confirmed:
 
 ```bash
 export DATABASE_URL='postgresql+psycopg://lifecare_app.hoxdifmsybhlglvnqslr:<APP_PASSWORD>@<POOLER_HOST>:5432/postgres?sslmode=require'
-export LIFECARE_BOOTSTRAP_EMAIL='<owner email>'
-export LIFECARE_BOOTSTRAP_PASSWORD='<unique password of at least 12 characters>'
-export LIFECARE_BOOTSTRAP_DISPLAY_NAME='<owner display name>'
-export LIFECARE_BOOTSTRAP_COMPANY_NAME='Life Care Medical Agency'
-export LIFECARE_BOOTSTRAP_COMPANY_SLUG='life-care-medical-agency'
-python backend/scripts/bootstrap_owner.py
+cd backend
+python scripts/bootstrap_owner.py
 ```
 
-The bootstrap script refuses to run if any user or company already exists. Remove the bootstrap environment variables from the shell immediately after success. Use synthetic data for initial smoke tests.
+Enter your owner email and display name when prompted. Set the password twice at the hidden prompts; use at least 12 characters. The company name and slug default to `Life Care Medical Agency` and `life-care-medical-agency`. No password is echoed or put in shell history.
 
+The bootstrap script refuses to run if any user or company already exists. Do not run it again after the first Owner is created. Keep the runtime `DATABASE_URL` out of shell history where possible, and unset it after the bootstrap operation.
 ## 5. Deploy the API on Render
 
 1. Open Render and choose **New → Blueprint**.
