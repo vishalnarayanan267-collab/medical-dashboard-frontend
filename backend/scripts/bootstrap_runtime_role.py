@@ -100,6 +100,28 @@ def bootstrap_database_roles(
                 ).format(sql.Identifier("lifecare_app"))
             )
 
+            # Configure defaults as the migration role itself. Supabase and CI
+            # can use different bootstrap admins; SET ROLE ensures ownership.
+            cursor.execute("GRANT lifecare_migrator TO CURRENT_USER")
+            cursor.execute("SET ROLE lifecare_migrator")
+            cursor.execute(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                "REVOKE ALL ON TABLES FROM PUBLIC"
+            )
+            cursor.execute(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO lifecare_app"
+            )
+            cursor.execute(
+                "ALTER DEFAULT PRIVILEGES IN SCHEMA public "
+                "GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO lifecare_app"
+            )
+            cursor.execute(
+                "ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC"
+            )
+            cursor.execute("RESET ROLE")
+            cursor.execute("REVOKE lifecare_migrator FROM CURRENT_USER")
+
 
 
 def main() -> None:
