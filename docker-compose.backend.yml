@@ -4,12 +4,12 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_DB: lifecare
-      POSTGRES_USER: lifecare_owner
-      POSTGRES_PASSWORD: ${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD in deployment secrets}
+      POSTGRES_USER: lifecare_bootstrap
+      POSTGRES_PASSWORD: ${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD in deployment secrets}
     volumes:
       - lifecare_postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U lifecare_owner -d lifecare"]
+      test: ["CMD-SHELL", "pg_isready -U lifecare_bootstrap -d lifecare"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -21,8 +21,8 @@ services:
       context: ./backend
     command: ["python", "scripts/bootstrap_runtime_role.py"]
     environment:
-      DATABASE_ADMIN_URL: postgresql://lifecare_owner:${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD}@db:5432/lifecare
-      LIFECARE_APP_DB_USER: lifecare_app
+      DATABASE_ADMIN_URL: postgresql://lifecare_bootstrap:${POSTGRES_BOOTSTRAP_PASSWORD:?Set POSTGRES_BOOTSTRAP_PASSWORD}@db:5432/lifecare
+      LIFECARE_MIGRATION_DB_PASSWORD: ${LIFECARE_MIGRATION_DB_PASSWORD:?Set LIFECARE_MIGRATION_DB_PASSWORD}
       LIFECARE_APP_DB_PASSWORD: ${LIFECARE_APP_DB_PASSWORD:?Set LIFECARE_APP_DB_PASSWORD}
     depends_on:
       db:
@@ -35,7 +35,7 @@ services:
       context: ./backend
     command: ["alembic", "upgrade", "head"]
     environment:
-      DATABASE_URL: postgresql+psycopg://lifecare_owner:${POSTGRES_OWNER_PASSWORD:?Set POSTGRES_OWNER_PASSWORD}@db:5432/lifecare
+      DATABASE_URL: postgresql+psycopg://lifecare_migrator:${LIFECARE_MIGRATION_DB_PASSWORD:?Set LIFECARE_MIGRATION_DB_PASSWORD}@db:5432/lifecare
     depends_on:
       db:
         condition: service_healthy
