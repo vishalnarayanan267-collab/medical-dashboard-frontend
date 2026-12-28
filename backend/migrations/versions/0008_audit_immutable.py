@@ -18,7 +18,7 @@ def upgrade() -> None:
         RETURNS trigger
         LANGUAGE plpgsql
         SET search_path = pg_catalog
-        AS $
+        AS $$
         BEGIN
             RAISE EXCEPTION 'audit_events are append-only; UPDATE and DELETE are prohibited';
         END;
@@ -34,7 +34,7 @@ def upgrade() -> None:
     )
     op.execute("REVOKE ALL PRIVILEGES ON FUNCTION public.lifecare_reject_audit_mutation() FROM PUBLIC")
     op.execute("""
-        DO $
+        DO $$
         DECLARE role_name text;
         BEGIN
             FOREACH role_name IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
@@ -43,7 +43,7 @@ def upgrade() -> None:
                 END IF;
             END LOOP;
         END
-        $;
+        $$;
     """)
 
 
