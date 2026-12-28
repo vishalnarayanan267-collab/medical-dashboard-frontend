@@ -57,13 +57,6 @@ def upgrade() -> None:
             '''
         )
 
-    old_import_rows_policy = f'''
-        EXISTS (
-            SELECT 1 FROM "imports"
-            WHERE "imports"."id" = "import_rows"."import_id"
-              AND "imports"."company_id" = {OLD_COMPANY_POLICY.split(" = ", 1)[1]}
-        )
-    '''
     new_import_rows_policy = '''
         EXISTS (
             SELECT 1 FROM "imports"
