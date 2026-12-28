@@ -1,84 +1,105 @@
-"""Create a least-privilege PostgreSQL role for the LifeCare API."""
+"""Create separate least-privilege migration and API roles in PostgreSQL."""
 import os
 import re
 
 import psycopg
 from psycopg import sql
 
-
-def validate_runtime_role(app_user: str, app_password: str) -> None:
-    if app_user != "lifecare_app":
-        raise ValueError("The runtime role must be the fixed lifecare_app role.")
-    if not re.fullmatch(r"[A-Fa-f0-9]{64,128}", app_password or ""):
-        raise ValueError("LIFECARE_APP_DB_PASSWORD must be 32–64 random bytes encoded as hex.")
+ROLE_PASSWORD = re.compile(r"[A-Fa-f0-9]{64,128}\Z")
 
 
-def bootstrap_runtime_role(admin_url: str, app_user: str, app_password: str) -> None:
-    validate_runtime_role(app_user, app_password)
+def validate_role_password(role_name: str, password: str) -> None:
+    if role_name not in {"lifecare_migrator", "lifecare_app"}:
+        raise ValueError("Only the fixed LifeCare migration and API roles are allowed.")
+    if not ROLE_PASSWORD.fullmatch(password or ""):
+        raise ValueError("Role passwords must be 32–64 random bytes encoded as hex.")
+
+
+def _ensure_role(cursor, role_name: str, password: str) -> None:
+    validate_role_password(role_name, password)
+    cursor.execute(sql.SQL("SELECT 1 FROM pg_roles WHERE rolname = {}").format(sql.Literal(role_name)))
+    if cursor.fetchone():
+        cursor.execute(
+            sql.SQL(
+                "ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS"
+            ).format(sql.Identifier(role_name), sql.Literal(password))
+        )
+    else:
+        cursor.execute(
+            sql.SQL(
+                "CREATE ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB "
+                "NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS"
+            ).format(sql.Identifier(role_name), sql.Literal(password))
+        )
+
+
+def bootstrap_database_roles(
+    admin_url: str,
+    migration_password: str,
+    app_password: str,
+) -> None:
+    validate_role_password("lifecare_migrator", migration_password)
+    validate_role_password("lifecare_app", app_password)
+    if migration_password == app_password:
+        raise ValueError("Migration and API database passwords must be different.")
+
     with psycopg.connect(admin_url, autocommit=True) as connection:
         with connection.cursor() as cursor:
             cursor.execute("SELECT current_database(), current_user")
-            database_name, migration_owner = cursor.fetchone()
-            if migration_owner == app_user:
-                raise RuntimeError("The migration owner and API runtime role must be different.")
+            database_name, bootstrap_user = cursor.fetchone()
+            if bootstrap_user in {"lifecare_migrator", "lifecare_app"}:
+                raise RuntimeError("Use the separate database bootstrap administrator for role setup.")
+
+            _ensure_role(cursor, "lifecare_migrator", migration_password)
+            _ensure_role(cursor, "lifecare_app", app_password)
+
             cursor.execute(
-                sql.SQL("SELECT 1 FROM pg_roles WHERE rolname = {}").format(sql.Literal(app_user))
+                sql.SQL("ALTER DATABASE {} OWNER TO {}").format(
+                    sql.Identifier(database_name), sql.Identifier("lifecare_migrator")
+                )
             )
-            if cursor.fetchone():
-                cursor.execute(
-                    sql.SQL(
-                        "ALTER ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB "
-                        "NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS"
-                    ).format(sql.Identifier(app_user), sql.Literal(app_password))
-                )
-            else:
-                cursor.execute(
-                    sql.SQL(
-                        "CREATE ROLE {} WITH LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB "
-                        "NOCREATEROLE NOINHERIT NOREPLICATION NOBYPASSRLS"
-                    ).format(sql.Identifier(app_user), sql.Literal(app_password))
-                )
+            cursor.execute(
+                sql.SQL("ALTER SCHEMA public OWNER TO {}").format(sql.Identifier("lifecare_migrator"))
+            )
             cursor.execute(
                 sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
-                    sql.Identifier(database_name), sql.Identifier(app_user)
+                    sql.Identifier(database_name), sql.Identifier("lifecare_app")
                 )
             )
             cursor.execute(
-                sql.SQL("REVOKE CREATE ON SCHEMA public FROM PUBLIC")
-            )
-            cursor.execute(
-                sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier(app_user))
+                sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(sql.Identifier("lifecare_app"))
             )
             cursor.execute(
                 sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}")
-                .format(sql.Identifier(app_user))
+                .format(sql.Identifier("lifecare_app"))
             )
             cursor.execute(
                 sql.SQL("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}")
-                .format(sql.Identifier(app_user))
+                .format(sql.Identifier("lifecare_app"))
             )
             cursor.execute(
                 sql.SQL(
                     "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}"
-                ).format(sql.Identifier(migration_owner), sql.Identifier(app_user))
+                ).format(sql.Identifier("lifecare_migrator"), sql.Identifier("lifecare_app"))
             )
             cursor.execute(
                 sql.SQL(
                     "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
                     "GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {}"
-                ).format(sql.Identifier(migration_owner), sql.Identifier(app_user))
+                ).format(sql.Identifier("lifecare_migrator"), sql.Identifier("lifecare_app"))
             )
 
 
 def main() -> None:
     admin_url = os.environ.get("DATABASE_ADMIN_URL")
-    app_user = os.environ.get("LIFECARE_APP_DB_USER", "lifecare_app")
+    migration_password = os.environ.get("LIFECARE_MIGRATION_DB_PASSWORD", "")
     app_password = os.environ.get("LIFECARE_APP_DB_PASSWORD", "")
     if not admin_url:
         raise RuntimeError("DATABASE_ADMIN_URL is required.")
-    bootstrap_runtime_role(admin_url, app_user, app_password)
-    print("Least-privilege LifeCare API database role is ready.")
+    bootstrap_database_roles(admin_url, migration_password, app_password)
+    print("Separate LifeCare migration and API database roles are ready.")
 
 
 if __name__ == "__main__":
