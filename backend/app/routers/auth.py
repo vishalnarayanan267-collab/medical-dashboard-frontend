@@ -2,9 +2,9 @@ from datetime import datetime, timedelta, timezone
 import secrets
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
@@ -28,6 +28,32 @@ class LoginInput(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return value.strip().lower()
+
+
+
+class BootstrapOwnerInput(BaseModel):
+    email: str = Field(min_length=4, max_length=254)
+    display_name: str = Field(min_length=2, max_length=160)
+    password: str = Field(min_length=12, max_length=1024)
+    company_name: str = Field(default="Life Care Medical Agency", min_length=2, max_length=160)
+    company_slug: str = Field(default="life-care-medical-agency", min_length=3, max_length=80)
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        value = value.strip().lower()
+        if "@" not in value or "." not in value.rsplit("@", 1)[-1]:
+            raise ValueError("Enter a valid email address.")
+        return value
+
+    @field_validator("company_slug")
+    @classmethod
+    def validate_slug(cls, value: str) -> str:
+        import re
+        value = value.strip().lower()
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{2,79}", value):
+            raise ValueError("Company slug must use 3–80 lowercase letters, numbers or hyphens.")
+        return value
 
 
 class PasswordChangeInput(BaseModel):
@@ -88,6 +114,47 @@ def _require_csrf(request: Request) -> None:
 
 def _issue_access(session: UserSession) -> str:
     return create_access_token(str(session.user_id), str(session.id), str(session.company_id), str(session.membership_id))
+
+
+
+@router.post("/bootstrap-owner", status_code=status.HTTP_201_CREATED)
+def bootstrap_owner(payload: BootstrapOwnerInput, request: Request,
+                    x_lifecare_bootstrap_token: str | None = Header(default=None, alias="X-LifeCare-Bootstrap-Token"),
+                    db: Session = Depends(get_db)):
+    """One-time first-owner setup protected by a Vercel-only bootstrap secret."""
+    buckets = check_login_limits(db, payload.email, request)
+    expected = settings.initial_owner_bootstrap_token
+    if not expected or not x_lifecare_bootstrap_token or not secrets.compare_digest(
+        expected, x_lifecare_bootstrap_token
+    ):
+        record_login_failure(db, buckets)
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Owner setup is unavailable or the setup code is invalid.")
+
+    # Serialize concurrent bootstrap calls so only one initial company/user can win.
+    db.execute(text("SELECT pg_advisory_xact_lock(73120261229)"))
+    if db.scalar(select(User.id).limit(1)) is not None or db.scalar(select(Company.id).limit(1)) is not None:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Initial owner setup has already been completed.")
+    if db.scalar(select(User.id).where(User.email_normalized == payload.email)) is not None:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists.")
+
+    company = Company(name=payload.company_name.strip(), slug=payload.company_slug, is_active=True)
+    user = User(
+        email_normalized=payload.email,
+        password_hash=hash_password(payload.password),
+        display_name=payload.display_name.strip(),
+        is_active=True,
+        is_owner=True,
+        password_changed_at=datetime.now(timezone.utc),
+    )
+    db.add_all([company, user])
+    db.flush()
+    membership = Membership(user_id=user.id, company_id=company.id, role="owner", is_active=True)
+    db.add(membership)
+    clear_email_ip_bucket(db, buckets)
+    db.commit()
+    return {"created": True, "email": user.email_normalized, "role": "owner"}
 
 
 @router.post("/login")
