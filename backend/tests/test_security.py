@@ -33,3 +33,14 @@ def test_access_token_round_trip_is_session_bound(monkeypatch):
     assert claims["sid"] == session_id
     assert claims["cid"] == company_id
     assert claims["mid"] == membership_id
+
+
+def test_serverless_database_pool_is_single_connection_and_disables_prepare():
+    from app.database import _engine_options
+
+    options = _engine_options()
+    assert options["pool_size"] == 1
+    assert options["max_overflow"] == 0
+    assert options["pool_pre_ping"] is True
+    assert options["pool_recycle"] == 300
+    assert options["connect_args"]["prepare_threshold"] is None
