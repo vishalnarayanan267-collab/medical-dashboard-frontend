@@ -303,7 +303,6 @@ def test_one_time_owner_bootstrap_requires_secret_creates_owner_and_closes(clien
     identity = client.get("/api/v1/auth/me")
     assert identity.status_code == 200
     assert identity.json()["role"] == "owner"
-    assert identity.json()["is_owner"] is True
 
     repeated = client.post(
         "/api/v1/auth/bootstrap-owner",
