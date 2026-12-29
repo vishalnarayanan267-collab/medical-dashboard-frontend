@@ -1,6 +1,7 @@
 from uuid import uuid4
 import hmac
 import logging
+import re
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -70,7 +71,8 @@ def readiness():
     try:
         check_database()
     except Exception:
-        # Keep diagnostics server-side; never return connection details to callers.
-        logger.exception("Database readiness check failed")
+        # Keep diagnostics server-side; redact any URL passwords before logging.
+        detail = re.sub(r"(://[^:/\s]+:)[^@\s]+@", r"\1[REDACTED]@", str(__import__("sys").exc_info()[1]))
+        logger.error("Database readiness failed (%s): %s", type(__import__("sys").exc_info()[1]).__name__, detail[:500])
         raise HTTPException(status_code=503, detail="Database is not ready.")
     return {"status": "ready", "database": "reachable"}
