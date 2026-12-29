@@ -1,5 +1,6 @@
 from uuid import uuid4
 import hmac
+import logging
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
@@ -11,6 +12,7 @@ from .routers.imports import router as imports_router
 from .routers.customers import router as customers_router
 from .routers.reports import router as reports_router
 
+logger = logging.getLogger('lifecare.api')
 settings = get_settings()
 app = FastAPI(title=settings.app_name, version="0.2.0",
               docs_url="/docs" if settings.app_env != "production" else None,
@@ -68,5 +70,7 @@ def readiness():
     try:
         check_database()
     except Exception:
+        # Keep diagnostics server-side; never return connection details to callers.
+        logger.exception("Database readiness check failed")
         raise HTTPException(status_code=503, detail="Database is not ready.")
     return {"status": "ready", "database": "reachable"}
