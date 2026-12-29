@@ -15,12 +15,26 @@ def _apply_company_context(session, transaction, connection):
         )
 
 
+def _engine_options() -> dict:
+    """Small serverless pool compatible with Supabase transaction pooling."""
+    return {
+        "pool_size": 1,
+        "max_overflow": 0,
+        "pool_timeout": 10,
+        "pool_pre_ping": True,
+        "pool_recycle": 300,
+        "connect_args": {"prepare_threshold": None},
+    }
+
+
 @lru_cache
 def get_engine() -> Engine:
     settings = get_settings()
     if not settings.database_url:
         raise RuntimeError("DATABASE_URL is not configured.")
-    return create_engine(settings.database_url, pool_pre_ping=True, pool_recycle=300)
+    # A single connection per warm serverless instance avoids multiplying
+    # SQLAlchemy's default 5+10 pool across Vercel function instances.
+    return create_engine(settings.database_url, **_engine_options())
 
 
 @lru_cache

@@ -47,6 +47,14 @@ async function request(path, options = {}) {
   return payload;
 }
 
+export function bootstrapOwner(payload, token) {
+  return request("/auth/bootstrap-owner", {
+    method: "POST",
+    headers: { "X-LifeCare-Bootstrap-Token": token },
+    body: payload,
+  });
+}
+
 export function loginWithPassword(email, password) {
   return request("/auth/login", {
     method: "POST",
@@ -75,8 +83,15 @@ export function logoutSession() {
   return request("/auth/logout", { method: "POST" });
 }
 
-export function listOfficeStaff() {
-  return request("/office/staff");
+export function listOfficeStaff(includeInactive = false) {
+  return request(`/office/staff${includeInactive ? "?include_inactive=true" : ""}`);
+}
+
+export function updateStaffAccountStatus(userId, isActive) {
+  return request(`/auth/users/${userId}/status`, {
+    method: "PATCH",
+    body: { is_active: isActive },
+  });
 }
 
 export function listOfficeTasks() {

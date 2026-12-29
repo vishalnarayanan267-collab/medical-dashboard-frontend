@@ -1,48 +1,61 @@
-# Life Care BI API — Phase 3 foundation
+# Life Care BI API
 
-This service is an initial secure-backend scaffold for the Life Care BI frontend. It deliberately does **not** create business tables or accept Tally uploads yet. The database schema and retention model need owner review before migrations are introduced.
+FastAPI service for LifeCare's internal operations and reconciled business intelligence.
 
-## Included
+## Supabase deployment roles
 
-- FastAPI service with health and database-readiness endpoints.
-- PostgreSQL 16 service in a private Docker Compose network; no public database port.
-- SQLAlchemy connection check with pre-ping.
-- Exact-origin CORS configuration; wildcard origins are rejected.
-- Argon2 password hashing and short-lived, issuer/audience-validated JWT helper functions.
-- Production API docs disabled by default.
-- Container runs as a non-root user.
-- Basic endpoint tests.
+The existing Supabase project is `hoxdifmsybhlglvnqslr` in the `Life care medical` organization. Its LifeCare schema is applied through Alembic revision `0012_scope_tenant_policies` (16 public application/system tables). There are no company/user or business records yet. The pre-existing RLS auto-enable event trigger was hardened: its function runs as SECURITY INVOKER and is not executable by anon/authenticated/service_role.
 
-## Local setup
+A Supabase-specific role bootstrap migration creates:
+- `lifecare_migrator`: non-superuser, schema CREATE permission and owner of app objects it creates; used only for Alembic.
+- `lifecare_app`: non-superuser runtime role with table SELECT/INSERT/UPDATE/DELETE and sequence access, but no CREATE, TRUNCATE, BYPASSRLS, or ownership.
 
-1. Copy the repository-root `.env.example` to `.env`.
-2. Generate two different URL-safe secrets with `openssl rand -hex 32`: one for `POSTGRES_PASSWORD`, one for `JWT_SECRET_KEY`.
-3. Set `CORS_ALLOWED_ORIGINS` to the exact frontend origin(s), not a wildcard.
-4. Run `docker compose -f docker-compose.backend.yml up --build`.
-5. Check `GET /api/v1/health` and `GET /api/v1/ready`.
+The role bootstrap generated two separate random 32-byte passwords and a versioned AES-256 phone keyring inside PostgreSQL, stored them in Supabase Vault, and restricted Supabase Data API privileges. `lifecare_app` has explicit DML only on approved application tables, no TRUNCATE, no schema CREATE and no BYPASSRLS. Alembic history is not accessible to the API role; future app tables must receive explicit grants in their migration.
 
-For local tests:
+Use the Supabase shared **transaction pooler** for the Vercel serverless API. Copy its host from the Supabase Dashboard → Connect → Transaction pooler. Do not guess the pooler cluster hostname. Port `6543` is IPv4 accessible on the Free plan and transaction mode is suitable for serverless.
+
+## Run migrations
+
+Retrieve `lifecare-migrator-db-password` from Supabase Vault privately and form the SQLAlchemy URL:
+
+```text
+postgresql+psycopg://lifecare_migrator.hoxdifmsybhlglvnqslr:<password>@<session-pooler-host>:5432/postgres?sslmode=require
+```
+
+Set it as `DATABASE_URL`, then run:
 
 ```bash
 cd backend
-python -m venv .venv
-# Activate the environment, then:
-pip install -r requirements.txt
-pytest -q
+python -m pip install -r requirements.txt
+python -m alembic upgrade head
 ```
+
+Run this from a trusted local environment. Do not use Supabase `postgres` or `service_role` credentials for the API.
+
+## Runtime API connection
+
+Use `lifecare_app` with its own password from Vault:
+
+```text
+postgresql+psycopg://lifecare_app.hoxdifmsybhlglvnqslr:<password>@<transaction-pooler-host>:6543/postgres?sslmode=require
+```
+
+Set this as Vercel Preview's `DATABASE_URL`. The API must run only as `lifecare_app`.
 
 ## Security boundaries
 
-- Never put Tally exports, backups, customer data, JWT secrets, database passwords or production environment files in Git.
-- Keep PostgreSQL private; expose the API only behind HTTPS through a reverse proxy or managed platform.
-- Use least-privilege accounts and owner-controlled access.
-- Do not enable public signup. User provisioning and roles must be owner-controlled.
-- Tokens must remain short-lived. Add refresh-token rotation and revocation before production.
-- Audit every read/export/write of customer and financial data in the eventual database layer.
-- Apply company and financial-year scoping to every business query.
-- Encrypt backups and define retention/deletion rules before storing live records.
-- TallyPrime remains the accounting source of truth. This API must not post vouchers or perform GST accounting.
+- Keep Supabase database credentials private.
+- Set `APP_ENV=production`, a unique JWT secret, exact HTTPS CORS origin, and the versioned customer phone keyring.
+- The AES-256 keyring must be retrieved from Vault and configured only as Render secret environment variables.
+- The API database role must remain non-owner, non-superuser and without BYPASSRLS or TRUNCATE. Serverless SQLAlchemy configuration uses one connection per warm instance and disables prepared statements for transaction pooling.
+- TallyPrime remains the accounting source of truth. No ledger write-back or payment execution is provided.
+- No automatic WhatsApp/SMS sending is enabled.
+- Never commit `.env`, passwords, JWT secrets, phone keys, customer data or Tally exports.
 
-## Deliberately not included yet
+## Tests
 
-No SQLAlchemy business models, migrations, upload endpoints, user table, customer table, or financial ledger tables have been created. Those are schema decisions and require approval after reviewing the proposed data model and access roles. The current browser-local prototype should only be tested with synthetic or anonymised records.
+```bash
+python -m pytest -q
+```
+
+Backend CI applies migrations to disposable PostgreSQL 16, creates separate restricted roles, runs integration tests as the runtime role, and builds the API Docker image.

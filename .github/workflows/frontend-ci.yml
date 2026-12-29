@@ -2,9 +2,9 @@ name: Frontend CI
 
 on:
   pull_request:
-    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation, feature/lifecare-customer-data-protection, feature/lifecare-reporting-facts, feature/lifecare-audit-integrity]
+    branches: [main, feature/lifecare-secure-api, feature/lifecare-security-foundation, feature/lifecare-authentication, feature/lifecare-two-day-mvp, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation, feature/lifecare-customer-data-protection, feature/lifecare-reporting-facts, feature/lifecare-audit-integrity, feature/lifecare-user-offboarding]
   push:
-    branches: [main, feature/lifecare-bi-tally-integration, feature/lifecare-two-day-mvp, feature/lifecare-import-pipeline, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation, feature/lifecare-customer-data-protection, feature/lifecare-reporting-facts]
+    branches: [main, feature/lifecare-bi-tally-integration, feature/lifecare-two-day-mvp, feature/lifecare-import-pipeline, feature/lifecare-auth-hardening, feature/lifecare-tenant-isolation, feature/lifecare-customer-data-protection, feature/lifecare-reporting-facts, feature/lifecare-user-offboarding]
 
 jobs:
   build:
@@ -23,3 +23,5 @@ jobs:
         run: npm run lint
       - name: Production build
         run: npm run build
+      - name: Validate Vercel rewrite configuration
+        run: node -e "JSON.parse(require('node:fs').readFileSync('vercel.json', 'utf8'))"

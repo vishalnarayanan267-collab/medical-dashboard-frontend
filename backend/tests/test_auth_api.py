@@ -10,6 +10,7 @@ import uuid
 import pytest
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+TEST_DATABASE_ADMIN_URL = os.getenv("TEST_DATABASE_ADMIN_URL", TEST_DATABASE_URL)
 if not TEST_DATABASE_URL:
     pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL API integration tests.", allow_module_level=True)
 
@@ -23,6 +24,7 @@ from app.models import AuthRateLimit, Company, Membership, StaffProfile, User
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+admin_engine = create_engine(TEST_DATABASE_ADMIN_URL, pool_pre_ping=True)
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 
 TABLES = (
@@ -60,7 +62,7 @@ def clean_database():
     # A disposable CI database is used; TRUNCATE CASCADE prevents state leaking
     # between API tests while retaining the schema installed by Alembic.
     table_sql = ", ".join(f'"{name}"' for name in TABLES)
-    with engine.begin() as connection:
+    with admin_engine.begin() as connection:
         connection.execute(text(f"TRUNCATE TABLE {table_sql} RESTART IDENTITY CASCADE"))
     yield
 
@@ -264,3 +266,47 @@ def test_login_rate_limit_blocks_repeated_failures_and_stores_only_hashes(client
         assert all(owner_account["email"] not in row.key_hash for row in rows)
         assert all(len(row.key_hash) == 64 for row in rows)
         assert any(row.bucket_type == "email_ip" and row.attempts == 5 for row in rows)
+
+
+def test_one_time_owner_bootstrap_requires_secret_creates_owner_and_closes(client, monkeypatch):
+    from app.routers import auth as auth_router
+
+    monkeypatch.setattr(auth_router.settings, "initial_owner_bootstrap_token", "one-time-ci-bootstrap-token")
+    payload = {
+        "email": "first-owner@example.test",
+        "display_name": "First LifeCare Owner",
+        "password": "Strong-Owner-Password-2026!",
+        "company_name": "Life Care Medical Agency",
+        "company_slug": "life-care-medical-agency",
+    }
+
+    denied = client.post("/api/v1/auth/bootstrap-owner", json=payload)
+    assert denied.status_code == 403
+
+    created = client.post(
+        "/api/v1/auth/bootstrap-owner",
+        json=payload,
+        headers={"X-LifeCare-Bootstrap-Token": "one-time-ci-bootstrap-token"},
+    )
+    assert created.status_code == 201, created.text
+    assert created.json() == {
+        "created": True,
+        "email": "first-owner@example.test",
+        "role": "owner",
+    }
+
+    authenticated = login(client, {
+        "email": payload["email"],
+        "password": payload["password"],
+    })
+    assert authenticated.status_code == 200
+    identity = client.get("/api/v1/auth/me")
+    assert identity.status_code == 200
+    assert identity.json()["role"] == "owner"
+
+    repeated = client.post(
+        "/api/v1/auth/bootstrap-owner",
+        json=payload,
+        headers={"X-LifeCare-Bootstrap-Token": "one-time-ci-bootstrap-token"},
+    )
+    assert repeated.status_code == 409

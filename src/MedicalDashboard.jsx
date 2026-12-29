@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { loginWithPassword, getCurrentUser, logoutSession } from "./lib/lifecareApi.js";
+import { loginWithPassword, getCurrentUser, logoutSession, bootstrapOwner } from "./lib/lifecareApi.js";
 import LifeCareOffice from "./LifeCareOffice.jsx";
 import LifeCareImportCenter from "./LifeCareImportCenter.jsx";
 import LifeCareCustomerMaster from "./LifeCareCustomerMaster.jsx";
@@ -917,7 +917,121 @@ function LoginPage({ onSuccess }) {
             {serverError && <p role="alert" className="text-sm text-red-600 rounded-lg bg-red-50 px-3 py-2">{serverError}</p>}
           </form>
           <p className="text-center text-sm text-slate-500 mt-6">New staff? Ask your LifeCare administrator to create your account.</p>
+          <p className="mt-3 text-center text-xs text-slate-500">First-time setup? <a href="/?setup=1" className="font-semibold text-blue-600 hover:text-blue-700">Create the initial Owner account</a></p>
         </div>
+      </div>
+    </div>
+  );
+
+}
+
+function BootstrapOwnerPage({ onSuccess }) {
+  const [token, setToken] = useState("");
+  const [email, setEmail] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError("");
+    if (!token.trim() || !email.trim() || !displayName.trim()) {
+      setError("Complete the setup code, email and display name.");
+      return;
+    }
+    if (password.length < 12) {
+      setError("Choose a password with at least 12 characters.");
+      return;
+    }
+    if (password !== confirmation) {
+      setError("The password confirmation does not match.");
+      return;
+    }
+    setLoading(true);
+    try {
+      await bootstrapOwner({
+        email: email.trim(),
+        display_name: displayName.trim(),
+        password,
+        company_name: "Life Care Medical Agency",
+        company_slug: "life-care-medical-agency",
+      }, token.trim());
+      const identity = await loginWithPassword(email.trim(), password).then(() => getCurrentUser());
+      setToken("");
+      setPassword("");
+      setConfirmation("");
+      onSuccess(identity);
+    } catch (err) {
+      setError(err.message || "Owner setup could not be completed.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-slate-50 p-5">
+      <div className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-xl sm:p-8">
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-600">
+            <Shield className="h-5 w-5 text-white" />
+          </div>
+          <div>
+            <p className="text-sm font-semibold text-slate-900">LifeCare Office</p>
+            <p className="text-xs text-slate-500">Initial owner setup · one time only</p>
+          </div>
+        </div>
+        <h1 className="mt-7 text-2xl font-bold text-slate-900">Create the Owner account</h1>
+        <p className="mt-2 text-sm leading-6 text-slate-600">
+          This setup is available only before the first company and user are created.
+          Choose your own password; it is sent directly to the API over HTTPS and is never stored in the browser.
+        </p>
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4" noValidate>
+          <div>
+            <label className="text-sm font-medium text-slate-700">One-time setup code</label>
+            <input value={token} onChange={(event) => setToken(event.target.value)} type="password"
+              autoComplete="off" className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              placeholder="Paste the one-time code" />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-700">Owner email</label>
+            <input value={email} onChange={(event) => setEmail(event.target.value)} type="email"
+              autoComplete="email" className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              placeholder="you@example.com" />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-700">Your full name</label>
+            <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} type="text"
+              autoComplete="name" className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              placeholder="Owner name" />
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-700">Create password</label>
+            <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-slate-300 px-3 py-2.5 focus-within:border-blue-500 focus-within:ring-2 focus-within:ring-blue-100">
+              <input value={password} onChange={(event) => setPassword(event.target.value)} type={showPassword ? "text" : "password"}
+                autoComplete="new-password" className="w-full text-sm outline-none" placeholder="At least 12 characters" />
+              <button type="button" onClick={() => setShowPassword((value) => !value)} className="text-xs text-blue-600">
+                {showPassword ? "Hide" : "Show"}
+              </button>
+            </div>
+          </div>
+          <div>
+            <label className="text-sm font-medium text-slate-700">Confirm password</label>
+            <input value={confirmation} onChange={(event) => setConfirmation(event.target.value)} type="password"
+              autoComplete="new-password" className="mt-1.5 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
+              placeholder="Enter the same password again" />
+          </div>
+          {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <button type="submit" disabled={loading}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60">
+            {loading ? <><RefreshCw className="h-4 w-4 animate-spin" /> Creating secure Owner account...</> : "Create Owner account"}
+          </button>
+        </form>
+        <a href="/" className="mt-5 block text-center text-sm font-medium text-blue-600 hover:text-blue-700">
+          Back to login
+        </a>
       </div>
     </div>
   );
@@ -1138,7 +1252,8 @@ const ROADMAP = {
 };
 
 export default function App() {
-  const [view, setView] = useState("checking");
+  const isSetupRoute = window.location.pathname === "/setup" || new URLSearchParams(window.location.search).get("setup") === "1";
+  const [view, setView] = useState(isSetupRoute ? "setup" : "checking");
   const [identity, setIdentity] = useState(null);
   const [section, setSection] = useState("home");
   const [collapsed, setCollapsed] = useState(false);
@@ -1146,6 +1261,7 @@ export default function App() {
   const [dark, setDark] = useState(false);
 
   useEffect(() => {
+    if (isSetupRoute) return undefined;
     let active = true;
     getCurrentUser()
       .then((profile) => {
@@ -1158,7 +1274,7 @@ export default function App() {
         if (active) setView("login");
       });
     return () => { active = false; };
-  }, []);
+  }, [isSetupRoute]);
 
   const handleLogout = async () => {
     try {
@@ -1184,6 +1300,13 @@ export default function App() {
   if (view === "login") {
     return <LoginPage onSuccess={(profile) => { setIdentity(profile); setView("app"); }} />;
   }
+  if (view === "setup") {
+    return <BootstrapOwnerPage onSuccess={(profile) => {
+      window.history.replaceState({}, "", "/");
+      setIdentity(profile);
+      setView("app");
+    }} />;
+  }
 
   const renderSection = () => {
     if (identity?.role === "staff" && !["home", "customers", "staff"].includes(section)) return <LifeCareOffice identity={identity} />;
@@ -1208,7 +1331,7 @@ export default function App() {
         <Navbar collapsed={collapsed} dark={dark} setDark={setDark} setMobileOpen={setMobileOpen} section={section} identity={identity} onLogout={handleLogout} />
         <main className="p-4 sm:p-6">
           <div className={`mb-4 rounded-xl border px-4 py-3 text-sm ${dark ? "border-amber-900 bg-amber-950/40 text-amber-200" : "border-amber-200 bg-amber-50 text-amber-900"}`}>
-            <strong>Controlled preview environment.</strong> Financial reports show only owner-reconciled imports; control totals are matched before promotion. Use synthetic data until production hosting, encryption keys, backups and operational controls are approved.
+            <strong>STAGING DEMO — NOT LIVE BUSINESS DATA.</strong> Home, analytics, inventory, payment and forecasting visuals may contain illustrative sample figures. The connected staging database currently has no LifeCare customer, sales or inventory records. Do not use these sample numbers for business decisions. Use synthetic imports only until the production environment and data validation are approved.
           </div>
           {renderSection()}
         </main>

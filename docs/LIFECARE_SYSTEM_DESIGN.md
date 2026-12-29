@@ -1,6 +1,6 @@
 # LifeCare Medical Agency — System Design and Security Blueprint
 
-**Status:** Working architecture baseline | **Updated:** 27 December 2026
+**Status:** Implemented engineering baseline; production deployment not yet approved | **Updated:** 28 December 2026
 
 ## Product boundary
 LifeCare is a single-company internal operating system for office workflows and read-only business intelligence. TallyPrime remains the accounting source of truth. The app must not silently post ledger entries, move money, or send customer messages.
@@ -11,29 +11,36 @@ LifeCare is a single-company internal operating system for office workflows and 
 flowchart TB
   Staff[Owner and staff] --> Web[React dashboard]
   Web -->|HTTPS, cookies, CSRF| API[FastAPI API]
-  API --> Auth[Authentication and authorization]
+  API --> Auth[Authentication, authorization and CSRF]
   API --> Ops[Tasks and expense claims]
+  API --> Customers[Encrypted customer master]
   API --> Imports[CSV validation and staging]
-  Auth --> DB[(PostgreSQL)]
+  Auth --> DB[(PostgreSQL + RLS)]
   Ops --> DB
+  Customers --> DB
   Imports --> DB
+  API --> Audit[Append-only audit events]
+  Audit --> DB
   Tally[TallyPrime] -. manual CSV export .-> Imports
   Imports --> Review[Owner acceptance]
-  Review --> Staging[Accepted normalized staging rows]
-  Staging -. future reconciled facts .-> BI[Reporting layer]
-  BI -. read-only .-> AI[Future AI assistant]
+  Review --> Reconcile[Tally row-count and total match]
+  Reconcile --> Facts[Canonical reporting facts]
+  Facts --> BI[Read-only reports]
+  BI -. future, gated .-> AI[Future AI assistant]
 ```
 
 - Frontend: React + Vite; same-origin API path.
 - Backend: FastAPI, SQLAlchemy 2, Pydantic and Alembic.
 - Database: PostgreSQL 16 in CI; production provider not selected.
-- Authentication: Argon2, short-lived access JWT, opaque rotating refresh tokens, HttpOnly cookies, CSRF validation and database-backed login throttling.
+- Authentication: Argon2, short-lived access JWT, opaque rotating refresh tokens, HttpOnly cookies, global CSRF validation, HMAC-keyed PostgreSQL login throttling, session revocation and staff offboarding.
 - Field Work remains a separate product and login boundary until an explicit integration is designed.
 
 ## Tenant isolation
-Every authenticated request derives its company from the signed access token. The SQLAlchemy session stores that company identifier and applies it as a transaction-local PostgreSQL setting on every transaction. RLS policies restrict staff profiles, customers, financial years, imports, import rows, audit events, tasks, reminders and expenses. Import rows inherit company scope through their parent import batch.
+Every authenticated request derives its company from the signed access token. The SQLAlchemy session stores that company identifier and applies it as a transaction-local PostgreSQL setting on every transaction. RLS policies restrict staff profiles, customers, financial years, imports, import rows, audit events, tasks, reminders, expenses and reporting facts. Tenant policies wrap the transaction-local company setting in a scalar SELECT so PostgreSQL can evaluate it once as an InitPlan. Import rows inherit company scope through their parent import batch.
 
-Global identity tables (users, companies, memberships) and opaque refresh-session lookup are not covered by RLS; they remain guarded by server-side identity and membership validation. Production runtime credentials must be a non-owner, non-superuser role without BYPASSRLS. Never run the API as the migration owner.
+Global identity/authentication tables (users, companies, memberships, user_sessions and auth_rate_limits) keep RLS enabled with policies explicitly targeted to the `lifecare_app` backend role; tenant business-table policies are also explicitly scoped to `lifecare_app`; they are not row-filtered by tenant because login and refresh must resolve identity before a tenant context is established. The backend must always constrain membership/session queries by user and company. `alembic_version` is role-scoped to `lifecare_migrator` only and has no API grant. This is an intentional single-company-first trust boundary; multi-company expansion requires a renewed identity/RLS design. Production runtime credentials must be a non-owner, non-superuser role without BYPASSRLS. Never run the API as the migration owner.
+
+Database credentials are split into three roles: `lifecare_bootstrap` is used only for initial role/database setup; `lifecare_migrator` is a non-superuser database/schema owner used only for Alembic migrations; and `lifecare_app` is the API runtime role. The API role has no ownership, superuser, BYPASSRLS, schema-creation or TRUNCATE privileges; it receives table DML and sequence privileges only for the explicit application objects granted by migration `0009_lifecare_app_grants`. The migration role has no blanket default DML grant to the API role, so Alembic metadata and future system tables are not automatically exposed. Every future application-table migration must explicitly grant only the required operations to `lifecare_app`. CI asserts the API role cannot modify `alembic_version`, create schema objects or bypass RLS, while it can perform required application DML; a separate disposable-database admin connection is used only to truncate test fixtures.
 
 ## Roles
 | Role | Permissions |
@@ -59,9 +66,9 @@ Backend authorization is authoritative; hiding a button in React is not a securi
 Supported staging types: sales invoices, receipts, purchase invoices and inventory snapshots.
 
 ## Security baseline
-Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; CSRF on cookie-authenticated mutations; role and company checks; PostgreSQL RLS; hashed login throttles; audit events; explicit CSV mapping and fail-closed validation; AES-256-GCM customer phone encryption and company-scoped customer APIs.
+Implemented in the current branch family: Argon2 passwords; session-bound access tokens; refresh rotation and replay revocation; HttpOnly/SameSite cookies; global CSRF on cookie-authenticated mutations; HMAC-keyed database-backed login throttling; role and company checks; PostgreSQL RLS; append-only audit events; staff account deactivation with session revocation; explicit CSV mapping and fail-closed validation; owner-controlled Tally reconciliation; AES-256-GCM customer phone encryption and company-scoped customer APIs.
 
-Required before real business data: production secrets manager and key rotation; AES-256-GCM customer-phone encryption is implemented; production secrets-manager integration, key rotation/re-encryption and recovery procedures; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
+Required before real business data: production secrets manager and key rotation/re-encryption; reviewed RLS and least-privilege database roles; TLS and network restrictions; encrypted backups and a witnessed restore drill; monitoring/alerting; dependency and authorization review; retention/offboarding procedures; incident response.
 
 ## Production gates
 - Engineering preview: synthetic data only; CI migrations and API/frontend tests pass.
@@ -69,9 +76,10 @@ Required before real business data: production secrets manager and key rotation;
 - Production: choose hosting/region/cost owner; configure secrets, TLS, monitoring, backups, restore and recovery; review migrations; bootstrap owner securely; train staff and obtain operational sign-off.
 
 ## Current limitations
-- Accepted import batches are staged normalized data, not canonical financial facts.
-- Financial charts still contain illustrative figures until reconciled facts exist.
+- Only owner-reconciled import batches are promoted to canonical financial facts. Accepted-but-unreconciled or mismatched batches remain excluded from financial reports.
+- Forecasting is deliberately disabled until sufficient reconciled monthly history exists and a forecast model has been back-tested. The AI assistant is a non-connected placeholder and has no customer or transaction data access.
 - No live Tally API/write-back, payment execution, automatic WhatsApp/SMS sending or production cloud deployment exists.
+- Login throttling is database-backed and shared across application instances; deployment behind a proxy must preserve a trusted client-IP boundary rather than blindly trusting user-supplied forwarding headers.
 - Do not upload real LifeCare customer, employee, phone or financial data to preview/CI environments.
 
 ## Customer phone key operations
@@ -88,3 +96,8 @@ For rotation, inject both the old and new key versions, set the new active versi
 When the owner reconciles an accepted import against Tally control row count and total (within ₹0.01), normalized rows are promoted transactionally into `reporting_facts`. The fact key is the invoice/receipt/purchase voucher number, or item code plus snapshot date for inventory. A later accepted import for the same key updates the existing fact rather than double-counting it. The reports API reads only these owner-reconciled facts and remains company-scoped by PostgreSQL RLS.
 
 The overview reports sales invoiced, open receivables, receipts, purchases and the latest dated inventory snapshot. Sales are grouped by invoice date; receivables are derived from the mapped outstanding amount and due date. No forecast targets, reorder thresholds, tax treatment or ledger postings are inferred. These totals remain subject to reconciliation with Tally.
+
+
+## Staff account lifecycle
+
+Owner/admin account management supports deactivation and reactivation without deleting identity or audit history. Deactivation sets the user and company membership inactive, disables the linked staff profile, revokes active sessions, and records an audit event. The owner can reactivate a staff account; the employee must sign in again. An administrator can manage staff accounts only, and users cannot deactivate their own account. The API requires CSRF validation on provisioning and status changes.

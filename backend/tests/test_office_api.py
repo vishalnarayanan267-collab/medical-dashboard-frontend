@@ -5,6 +5,7 @@ import uuid
 import pytest
 
 TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+TEST_DATABASE_ADMIN_URL = os.getenv("TEST_DATABASE_ADMIN_URL", TEST_DATABASE_URL)
 if not TEST_DATABASE_URL:
     pytest.skip("Set TEST_DATABASE_URL to run PostgreSQL office API tests.", allow_module_level=True)
 
@@ -19,6 +20,7 @@ from app.models import AuditEvent, Company, Customer, FinancialYear, ImportBatch
 from app.security import hash_password
 
 engine = create_engine(TEST_DATABASE_URL, pool_pre_ping=True)
+admin_engine = create_engine(TEST_DATABASE_ADMIN_URL, pool_pre_ping=True)
 TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
 TABLES = (
     "user_sessions", "auth_rate_limits", "reporting_facts", "expenses", "reminder_drafts", "tasks", "audit_events", "import_rows",
@@ -40,7 +42,7 @@ app.dependency_overrides[get_db] = override_get_db
 
 @pytest.fixture(autouse=True)
 def clean_database():
-    with engine.begin() as connection:
+    with admin_engine.begin() as connection:
         connection.execute(text("TRUNCATE TABLE " + ", ".join(f'"{t}"' for t in TABLES) + " RESTART IDENTITY CASCADE"))
     yield
 
@@ -700,3 +702,107 @@ def test_audit_events_are_append_only_in_postgres(client, account):
             db.commit()
         db.rollback()
         assert db.scalar(select(AuditEvent.id).where(AuditEvent.id == event_id)) == event_id
+
+
+def test_staff_offboarding_revokes_sessions_and_can_be_reactivated(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    provisioned = client.post("/api/v1/auth/users", json={
+        "email": "offboard.staff@example.test",
+        "display_name": "Offboard Staff",
+        "initial_password": "Staff-Initial-Password-2026!",
+        "role": "staff",
+        "employee_code": "LC-OFF-01",
+        "designation": "Office Assistant",
+    })
+    assert provisioned.status_code == 201, provisioned.text
+    user_id = provisioned.json()["user_id"]
+
+    with TestClient(app) as staff_client:
+        assert sign_in(staff_client, "offboard.staff@example.test", "Staff-Initial-Password-2026!").status_code == 200
+        assert staff_client.get("/api/v1/auth/me").status_code == 200
+
+        deactivated = client.patch(
+            f"/api/v1/auth/users/{user_id}/status",
+            json={"is_active": False},
+        )
+        assert deactivated.status_code == 200, deactivated.text
+        assert deactivated.json()["revoked_sessions"] >= 1
+        assert staff_client.get("/api/v1/auth/me").status_code == 401
+
+        all_staff = client.get("/api/v1/office/staff?include_inactive=true")
+        assert all_staff.status_code == 200
+        inactive = next(row for row in all_staff.json() if row["user_id"] == user_id)
+        assert inactive["is_active"] is False
+
+        reactivated = client.patch(
+            f"/api/v1/auth/users/{user_id}/status",
+            json={"is_active": True},
+            headers=csrf(client),
+        )
+        assert reactivated.status_code == 200
+        assert reactivated.json()["is_active"] is True
+        assert sign_in(staff_client, "offboard.staff@example.test", "Staff-Initial-Password-2026!").status_code == 200
+
+    owner_id = client.get("/api/v1/auth/me").json()["id"]
+    self_deactivation = client.patch(
+        f"/api/v1/auth/users/{owner_id}/status",
+        json={"is_active": False},
+        headers=csrf(client),
+    )
+    assert self_deactivation.status_code == 409
+
+
+def test_global_csrf_middleware_protects_all_cookie_mutations(client, account):
+    assert sign_in(client, account["email"], account["password"]).status_code == 200
+    token = client.cookies.get("lifecare_csrf")
+    client.headers.pop("X-CSRF-Token", None)
+    blocked = client.post("/api/v1/office/tasks", json={"title": "CSRF blocked task"})
+    assert blocked.status_code == 403
+    allowed = client.post(
+        "/api/v1/office/tasks",
+        json={"title": "CSRF protected task"},
+        headers={"X-CSRF-Token": token},
+    )
+    assert allowed.status_code == 201, allowed.text
+
+
+def test_supabase_global_auth_tables_and_forced_tenant_rls_are_configured(client):
+    global_tables = {
+        "companies", "users", "memberships", "user_sessions",
+        "auth_rate_limits", "alembic_version",
+    }
+    tenant_tables = {
+        "staff_profiles", "customers", "financial_years", "imports",
+        "import_rows", "audit_events", "tasks", "reminder_drafts",
+        "expenses", "reporting_facts",
+    }
+    with TestingSession() as db:
+        rows = db.execute(text("""
+            SELECT c.relname, c.relrowsecurity, c.relforcerowsecurity
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace
+            WHERE n.nspname = 'public' AND c.relkind = 'r'
+        """)).all()
+        state = {name: (enabled, forced) for name, enabled, forced in rows}
+        assert global_tables.issubset(state)
+        assert tenant_tables.issubset(state)
+        assert all(state[name] == (True, False) for name in global_tables)
+        assert all(state[name] == (True, True) for name in tenant_tables)
+
+        policies = db.execute(text("""
+            SELECT tablename, roles, qual, with_check
+            FROM pg_policies
+            WHERE schemaname = 'public'
+        """)).all()
+        tenant_policies = {name: (roles, qual or "", check or "") for name, roles, qual, check in policies}
+        for table in global_tables - {"alembic_version"}:
+            roles, qual, check = tenant_policies[table]
+            assert list(roles) == ["lifecare_app"]
+            assert "current_user" in qual.lower()
+            assert "current_user" in check.lower()
+        assert list(tenant_policies["alembic_version"][0]) == ["lifecare_migrator"]
+        for table in tenant_tables:
+            roles, qual, check = tenant_policies[table]
+            assert list(roles) == ["lifecare_app"]
+            assert "select current_setting" in qual.lower()
+            assert "select current_setting" in check.lower()

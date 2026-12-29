@@ -129,6 +129,10 @@ class ImportBatch(Base):
         CheckConstraint("reconciliation_status in ('pending', 'matched', 'mismatch')", name="valid_reconciliation_status"),
         CheckConstraint("length(file_sha256) = 64", name="sha256_length"),
         Index("ix_imports_company_status", "company_id", "status"),
+        Index("ix_imports_company_finyear_fk", "company_id", "financial_year_id"),
+        Index("ix_imports_uploaded_by_user", "uploaded_by_user_id"),
+        Index("ix_imports_accepted_by_user", "accepted_by_user_id"),
+        Index("ix_imports_reconciled_by_user", "reconciled_by_user_id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
@@ -191,6 +195,8 @@ class Task(Base):
     __table_args__ = (
         CheckConstraint("status in ('open', 'in_progress', 'done', 'cancelled')", name="valid_status"),
         Index("ix_tasks_company_due", "company_id", "due_date"),
+        Index("ix_tasks_company_assignee_fk", "company_id", "assigned_staff_profile_id"),
+        Index("ix_tasks_created_by_user", "created_by_user_id"),
         ForeignKeyConstraint(["company_id", "assigned_staff_profile_id"], ["staff_profiles.company_id", "staff_profiles.id"], ondelete="RESTRICT"),
     )
 
@@ -210,6 +216,9 @@ class ReminderDraft(Base):
     __table_args__ = (
         CheckConstraint("status in ('draft', 'approved', 'cancelled')", name="valid_status"),
         Index("ix_reminders_company_status", "company_id", "status"),
+        Index("ix_reminders_company_customer_fk", "company_id", "customer_id"),
+        Index("ix_reminders_created_by_user", "created_by_user_id"),
+        Index("ix_reminders_approved_by_user", "approved_by_user_id"),
         ForeignKeyConstraint(["company_id", "customer_id"], ["customers.company_id", "customers.id"], ondelete="RESTRICT"),
     )
 
@@ -231,6 +240,8 @@ class UserSession(Base):
         Index("ix_user_sessions_user_id", "user_id"),
         Index("ix_user_sessions_company_id", "company_id"),
         Index("ix_user_sessions_expires_at", "expires_at"),
+        Index("ix_user_sessions_user_company_fk", "user_id", "company_id"),
+        Index("ix_user_sessions_company_membership_fk", "company_id", "membership_id"),
         ForeignKeyConstraint(["user_id", "company_id"], ["memberships.user_id", "memberships.company_id"], ondelete="CASCADE"),
         ForeignKeyConstraint(["company_id", "membership_id"], ["memberships.company_id", "memberships.id"], ondelete="CASCADE"),
     )
@@ -253,6 +264,9 @@ class Expense(Base):
         CheckConstraint("status in ('submitted', 'approved', 'rejected')", name="valid_status"),
         Index("ix_expenses_company_date", "company_id", "expense_date"),
         Index("ix_expenses_company_status", "company_id", "status"),
+        Index("ix_expenses_company_staff_fk", "company_id", "staff_profile_id"),
+        Index("ix_expenses_submitted_by_user", "submitted_by_user_id"),
+        Index("ix_expenses_approved_by_user", "approved_by_user_id"),
         ForeignKeyConstraint(
             ["company_id", "staff_profile_id"],
             ["staff_profiles.company_id", "staff_profiles.id"],
@@ -304,6 +318,7 @@ class ReportingFact(Base):
         CheckConstraint("report_type in ('sales_invoices', 'receipts', 'purchases', 'inventory')", name="valid_report_type"),
         CheckConstraint("source_row_number > 0", name="positive_source_row"),
         Index("ix_reporting_facts_company_fy_type_date", "company_id", "financial_year_id", "report_type", "business_date"),
+        Index("ix_reporting_facts_source_import_fk", "source_import_id"),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
