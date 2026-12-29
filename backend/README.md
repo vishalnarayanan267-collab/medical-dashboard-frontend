@@ -12,7 +12,7 @@ A Supabase-specific role bootstrap migration creates:
 
 The role bootstrap generated two separate random 32-byte passwords and a versioned AES-256 phone keyring inside PostgreSQL, stored them in Supabase Vault, and restricted Supabase Data API privileges. `lifecare_app` has explicit DML only on approved application tables, no TRUNCATE, no schema CREATE and no BYPASSRLS. Alembic history is not accessible to the API role; future app tables must receive explicit grants in their migration.
 
-Use the Supabase shared **session pooler** connection string for Render because Render's free service is IPv4-only. Copy the pooler host from the Supabase Dashboard → Connect → Session pooler. Do not guess the pooler cluster hostname.
+Use the Supabase shared **transaction pooler** for the Vercel serverless API. Copy its host from the Supabase Dashboard → Connect → Transaction pooler. Do not guess the pooler cluster hostname. Port `6543` is IPv4 accessible on the Free plan and transaction mode is suitable for serverless.
 
 ## Run migrations
 
@@ -37,17 +37,17 @@ Run this from a trusted local environment. Do not use Supabase `postgres` or `se
 Use `lifecare_app` with its own password from Vault:
 
 ```text
-postgresql+psycopg://lifecare_app.hoxdifmsybhlglvnqslr:<password>@<session-pooler-host>:5432/postgres?sslmode=require
+postgresql+psycopg://lifecare_app.hoxdifmsybhlglvnqslr:<password>@<transaction-pooler-host>:6543/postgres?sslmode=require
 ```
 
-Set this as Render's `DATABASE_URL`. The API must run only as `lifecare_app`.
+Set this as Vercel Preview's `DATABASE_URL`. The API must run only as `lifecare_app`.
 
 ## Security boundaries
 
 - Keep Supabase database credentials private.
 - Set `APP_ENV=production`, a unique JWT secret, exact HTTPS CORS origin, and the versioned customer phone keyring.
 - The AES-256 keyring must be retrieved from Vault and configured only as Render secret environment variables.
-- The API database role must remain non-owner, non-superuser and without BYPASSRLS or TRUNCATE.
+- The API database role must remain non-owner, non-superuser and without BYPASSRLS or TRUNCATE. Serverless SQLAlchemy configuration uses one connection per warm instance and disables prepared statements for transaction pooling.
 - TallyPrime remains the accounting source of truth. No ledger write-back or payment execution is provided.
 - No automatic WhatsApp/SMS sending is enabled.
 - Never commit `.env`, passwords, JWT secrets, phone keys, customer data or Tally exports.
