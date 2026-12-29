@@ -917,6 +917,7 @@ function LoginPage({ onSuccess }) {
             {serverError && <p role="alert" className="text-sm text-red-600 rounded-lg bg-red-50 px-3 py-2">{serverError}</p>}
           </form>
           <p className="text-center text-sm text-slate-500 mt-6">New staff? Ask your LifeCare administrator to create your account.</p>
+          <p className="mt-3 text-center text-xs text-slate-500">First-time setup? <a href="/setup" className="font-semibold text-blue-600 hover:text-blue-700">Create the initial Owner account</a></p>
         </div>
       </div>
     </div>
