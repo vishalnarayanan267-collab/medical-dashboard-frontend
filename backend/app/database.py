@@ -20,7 +20,19 @@ def get_engine() -> Engine:
     settings = get_settings()
     if not settings.database_url:
         raise RuntimeError("DATABASE_URL is not configured.")
-    return create_engine(settings.database_url, pool_pre_ping=True, pool_recycle=300)
+    # Vercel runs this FastAPI service as serverless functions. Keep one
+    # connection per warm instance to avoid multiplying SQLAlchemy's default
+    # 5+10 pool across function instances. Supabase transaction pooling also
+    # requires prepared statements to be disabled.
+    return create_engine(
+        settings.database_url,
+        pool_size=1,
+        max_overflow=0,
+        pool_timeout=10,
+        pool_pre_ping=True,
+        pool_recycle=300,
+        connect_args={"prepare_threshold": None},
+    )
 
 
 @lru_cache
