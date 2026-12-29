@@ -47,6 +47,14 @@ async function request(path, options = {}) {
   return payload;
 }
 
+export function bootstrapOwner(payload, token) {
+  return request("/auth/bootstrap-owner", {
+    method: "POST",
+    headers: { "X-LifeCare-Bootstrap-Token": token },
+    body: payload,
+  });
+}
+
 export function loginWithPassword(email, password) {
   return request("/auth/login", {
     method: "POST",
