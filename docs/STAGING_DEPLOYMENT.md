@@ -64,17 +64,24 @@ Use the URL format `postgresql+psycopg://lifecare_migrator.hoxdifmsybhlglvnqslr:
 
 ## 4. Create the first Owner account
 
-Use the runtime database URL in a trusted local terminal. Run the bootstrap script interactively so the password is hidden and confirmed:
+Use the one-time setup screen at `/?setup=1` after the current branch preview is redeployed.
 
-```bash
-export DATABASE_URL='postgresql+psycopg://lifecare_app.hoxdifmsybhlglvnqslr:<APP_PASSWORD>@<TRANSACTION_POOLER_HOST>:6543/postgres?sslmode=require'
-cd backend
-python scripts/bootstrap_owner.py
+Retrieve the temporary setup code privately from Supabase Vault using the SQL Editor:
+
+```sql
+select decrypted_secret
+from vault.decrypted_secrets
+where name = 'lifecare-owner-bootstrap-token';
 ```
 
-Enter your owner email and display name when prompted. Set the password twice at the hidden prompts; use at least 12 characters. The company name and slug default to `Life Care Medical Agency` and `life-care-medical-agency`. No password is echoed or put in shell history.
+Copy the result directly into the setup form. Do not paste it into chat, GitHub, source files or a URL. Enter the Owner email, display name, and a unique password of at least 12 characters twice. The form sends the setup code in a protected HTTPS request header. On success, it signs the new Owner in automatically.
 
-The bootstrap script refuses to run if any user or company already exists. It has not yet been run on this staging database; the `users` and `companies` tables are empty. Do not run it again after the first Owner is created. Keep the runtime `DATABASE_URL` out of shell history where possible, and unset it after the bootstrap operation.
+The API uses a PostgreSQL advisory lock and refuses the operation if any user or company already exists. Failed setup-code attempts are database rate-limited. The code is a one-time bootstrap capability, not a normal login credential.
+
+After successful first-owner creation:
+1. Remove `INITIAL_OWNER_BOOTSTRAP_TOKEN` from the Vercel Preview environment for this branch and redeploy.
+2. Remove the `lifecare-owner-bootstrap-token` secret from Supabase Vault using the approved secret-retention procedure.
+3. Verify `/api/v1/auth/me` returns the Owner identity and that a new unauthenticated browser session receives 401.
 ## 5. Connect the Vercel FastAPI service
 
 1. The Vite frontend and FastAPI backend are deployed together in the existing Vercel project through `vercel.json` Services routing.
