@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     api_prefix: str = "/api/v1"
     database_url: str | None = None
     jwt_secret_key: str | None = None
+    initial_owner_bootstrap_token: str | None = None
     customer_phone_keys_json: str | None = None
     customer_phone_active_key_version: str | None = None
     jwt_access_token_minutes: int = Field(default=15, ge=5, le=60)
